@@ -220,8 +220,8 @@ int host_thread_budget(int critical)
 		}
 		return 1;
 	}
-	if (cur >= 86) {
-		fprintf(stderr, "gx: [sim-switch] pool thread deferred at %d/96 (reserving 10 for critical)\n", cur);
+	if (cur >= 82) {
+		fprintf(stderr, "gx: [sim-switch] pool thread deferred at %d/96 (reserving 14 for critical)\n", cur);
 		return 0;
 	}
 	return 1;

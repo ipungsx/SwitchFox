@@ -891,7 +891,7 @@ static size_t run_of(size_t p, size_t n)
  * even be told so, the calls to the SD card being the first to fail. Refusing
  * memory before that at least ends in a message. */
 static volatile unsigned long kernel_blocks;
-#define KERNEL_BLOCKS_MAX 8500
+#define KERNEL_BLOCKS_MAX 9200
 
 /* Recount the true Horizon OS memory block count on demand (needed when the
  * periodic watchdog thread is disabled in Wayland mode, since kernel_blocks
@@ -2027,7 +2027,7 @@ int host_thread_start(void (*fn)(void *), void *arg)
 	return start_thread(fn, arg, THREAD_STACK);
 }
 
-/* Reserve the top 10 of Horizon OS's 96 threads for critical threads
+/* Reserve the top 14 of Horizon OS's 96 threads for critical threads
  * (Main Thread / mozStorage, Renderer, Compositor, WebRender popups, Media, Mesa)
  * so expendable worker pools reuse existing threads via EAGAIN under load. */
 int host_thread_budget(int critical)
@@ -2035,7 +2035,7 @@ int host_thread_budget(int critical)
 	if (critical)
 		return 1;
 	bury_threads();
-	return count_threads() < 86;
+	return count_threads() < 82;
 }
 
 void host_thread_exit(void)

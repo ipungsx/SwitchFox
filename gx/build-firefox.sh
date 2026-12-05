@@ -209,14 +209,14 @@ for k in range(0, 12):
             break
 assert vt_va is not None, "Failed to locate nsThreadPool vtable"
 
-# 3a: nsThreadPool::nsThreadPool default timeout 60000->7500ms and default mThreadLimit 4->1
+# 3a: nsThreadPool::nsThreadPool default timeout 60000->3750ms and default mThreadLimit 4->1
 ctor_timeout = ctor_limit = False
 for k in range(0, 80):
     a = ctor_va + k * 4
     ins = rd32(a)
     if ins == 0xf2e81da8:  # movk x8, #0x40ed, lsl #48 (60000.0 ms)
-        wr32(a, 0xf2e817a8)  # movk x8, #0x40bd, lsl #48 (7500.0 ms)
-        print(f"Patched libxul.so nsThreadPool default idle timeout 60000->7500ms at {hex(a)}")
+        wr32(a, 0xf2e815a8)  # movk x8, #0x40ad, lsl #48 (3750.0 ms)
+        print(f"Patched libxul.so nsThreadPool default idle timeout 60000->3750ms at {hex(a)}")
         ctor_timeout = True
     elif ins == 0xc8dffe80 and not ctor_limit:  # ldar x0, [x20] (MOZ_LOG tail)
         for m in range(3, 10):
