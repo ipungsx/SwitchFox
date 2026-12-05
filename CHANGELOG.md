@@ -4,9 +4,20 @@ All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in
 
 ## [v2.2.10]
 
+### Changed
+- **Default to Software WebRender**:
+  - Changed Launcher Settings default from Hardware WebRender to Software WebRender (`hw_render = 0` in `gx/launcher/main.c`), keeping Hardware WebRender available as an opt-in toggle and Hardware H.264 video decode enabled by default.
+- **CPU core utilization**:
+  - Removed the artificial `mask & 0x7` clamp in `cores_init()` (`gx/host_nx.c`) so SwitchFox uses every CPU core granted by Horizon OS.
+
 ### Fixed
+- **Address bar OK button not triggering navigation**:
+  - Preserved `address_touched` when `zwp_text_input_v3` opens the on-screen keyboard before `ADDRESS_FOCUS_NS` expires (Firefox GTK3 reports `ti_purpose == 0` for the URL bar), and flushed typed text with a 25 ms deferred Enter (`enter_at`) in `gx/wl.c` so Firefox commits the URL before navigating.
+- **On-screen keyboard not opening reliably on input field taps**:
+  - Triggered `swkbd` on re-tapping an already-focused text input (`ti_enabled == 1`), shortened the popup delay (`80 ms` -> `40 ms`) and cooldown (`1.5 s` -> `600 ms`), and widened the tap-to-commit window (`2.5 s` / `1.5 s`) in `gx/wl.c`.
 - **Guest memory OOM (`0 MB given back`) & `KMemoryBlock` cutoff (`8504`) during heavy browsing/video**:
-  - Reclaimed contiguous `>= 256 KB` RW `MADV_DONTNEED` and `MADV_FREE` runs in `gx/gmem.c` when `host_memory_low()` is active (catching `mozjemalloc`'s 1008 KB purges after its 16 KB chunk header without overhead during normal memory headroom).
+  - Reclaimed contiguous `>= 128 KB` RW `MADV_DONTNEED` and `MADV_FREE` runs in `gx/gmem.c` when `host_memory_low()` is active, and started low-memory reclaim earlier (`pool_free < pool_pages / 3` in `gx/host_nx.c`).
+  - Tightened Firefox memory cache, media cache, image surface cache, and SpiderMonkey GC high-water mark prefs in `gx/build-firefox.sh`.
   - Raised `KERNEL_BLOCKS_MAX` in `gx/host_nx.c` from `8500` to `9200` to prevent premature cutoff while keeping ~1,000 blocks of safety margin below Horizon OS's limit.
 - **96-thread exhaustion when opening popup/secondary WebRender windows during media playback**:
   - Shortened `nsThreadPool` default idle timeout in `gx/build-firefox.sh` from `7.5s` to `3.75s` so idle pool threads exit faster.

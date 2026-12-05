@@ -431,7 +431,7 @@ static struct {
 	int hw_video;        /* hardware H.264 decode (NVDEC): gx's -V */
 	int lite_mode;       /* disable web fonts & extra preloads: gx's -L */
 	int perf_boost;      /* keep CPU boost active during browsing: gx's -B */
-} settings = { 0, 1, 1, { 0 }, 1, 1, 1, 1, 0, 0 };
+} settings = { 0, 1, 1, { 0 }, 1, 1, 0, 1, 0, 0 };
 
 static void load_settings(void)
 {
@@ -1007,7 +1007,7 @@ static void draw_settings(void)
 	text(192, row_y(S_HIRES) - 14, 20, ACCENT, LEFT, "Screen");
 	row(S_HIRES, "1080p on a TV", "Sharper in the dock; 720p is faster");
 	switch_widget(1024, row_y(S_HIRES) + 21, settings.hires);
-	row(S_HWRENDER, "Hardware rendering", "GPU-accelerated WebRender (EGL); toggle off for software");
+	row(S_HWRENDER, "Hardware rendering", "GPU-accelerated WebRender (EGL); software is default");
 	switch_widget(1024, row_y(S_HWRENDER) + 21, settings.hw_render);
 	row(S_HWVIDEO, "Hardware video decode", "Decode H.264 video on Switch NVDEC hardware");
 	switch_widget(1024, row_y(S_HWVIDEO) + 21, settings.hw_video);
@@ -1888,7 +1888,7 @@ static void reset_settings(void)
 {
 	memset(&settings, 0, sizeof(settings));
 	settings.async_disk = settings.priorities = settings.hires = settings.check_updates = 1;
-	settings.hw_render = settings.hw_video = 1;
+	settings.hw_video = 1;
 	for (int i = 0; i < GX_INPUTS; i++)
 		settings.keys[i] = gx_inputs[i].default_key;
 	save_settings();

@@ -1192,7 +1192,7 @@ static void clip_step(uint64_t now)
 
 static uint32_t text_input_id, ti_entered, ti_purpose;
 static int ti_pending_enable, ti_enabled;
-static uint64_t last_click_ns, ti_open_at, last_ti_popup_ns;
+static uint64_t last_click_ns, ti_open_at, last_ti_popup_ns, enter_at;
 static char ti_pending_surr[512], ti_surrounding[512];
 
 /* The active top-level window has the keyboard as soon as there are both:
@@ -1963,10 +1963,10 @@ static void request(uint32_t id, uint16_t opcode, const uint32_t *w, uint32_t wo
 				memcpy(ti_surrounding, ti_pending_surr, sizeof(ti_surrounding));
 			else
 				ti_surrounding[0] = 0;
-			if (ti_enabled && !pointer_buttons && last_click_ns && now - last_click_ns < 1500000000ULL &&
-			    now - last_ti_popup_ns > 1200000000ULL && !ti_open_at &&
-			    (became_enabled || now - last_click_ns < 500000000ULL))
-				ti_open_at = now;
+			if (ti_enabled && !pointer_buttons && last_click_ns && now - last_click_ns < 2500000000ULL &&
+			    now - last_ti_popup_ns > 600000000ULL && !ti_open_at &&
+			    (became_enabled || now - last_click_ns < 1500000000ULL))
+				ti_open_at = now + 40000000ULL;
 		}
 		break;
 	}
@@ -2532,6 +2532,8 @@ static void input(const struct cdp_input *in, uint32_t ms)
 			if (touch_surface[0] == main_surface && in->y >= address_top && in->y < address_bottom &&
 			    in->x >= address_left && in->x < address_right)
 				address_touched = now_click;
+			else if (ti_enabled && !ti_open_at && now_click - last_ti_popup_ns > 600000000ULL)
+				ti_open_at = now_click + 140000000ULL;
 		}
 		break;
 	}
@@ -2627,6 +2629,8 @@ static void input(const struct cdp_input *in, uint32_t ms)
 					    pointer_y >= address_top && pointer_y < address_bottom &&
 					    pointer_x >= address_left && pointer_x < address_right)
 						address_touched = now_click;
+					else if (ti_enabled && !ti_open_at && now_click - last_ti_popup_ns > 600000000ULL)
+						ti_open_at = now_click + 140000000ULL;
 				}
 			}
 		}
@@ -2774,12 +2778,10 @@ static void edit_finish(void)
 		/* Re-select all before typing so edits always replace rather than append. */
 		press_control(30, ms);
 		type_text(edited.text, ms);
-		/* An address is typed to go there. */
-		if (edit_is_address) {
-			press_key(28, 0, ms);
-			flush();
-			cdp_page(CDP_NAVIGATE);   /* and the keys are the page's again */
-		}
+		flush();
+		/* An address is typed to go there; wait briefly so Firefox processes the URL first. */
+		if (edit_is_address)
+			enter_at = host_now_ns() + 25000000ULL;
 	}
 	/* Restore the user's real clipboard after edit_start()'s internal Ctrl+C. */
 	if (clip_len)
@@ -2921,6 +2923,12 @@ static void wl_thread(void *arg)
 			turn();
 		if (scale_now() != (int)(wl_scale * 120 + 0.5f))
 			rescale();
+		if (enter_at && now >= enter_at) {
+			enter_at = 0;
+			press_key(28, 0, (uint32_t)(now / 1000000));
+			flush();
+			cdp_page(CDP_NAVIGATE);   /* and the keys are the page's again */
+		}
 		if (!pointer_buttons && address_touched && now - address_touched > ADDRESS_FOCUS_NS) {
 			address_touched = 0;
 			ti_open_at = 0;
@@ -2928,11 +2936,12 @@ static void wl_thread(void *arg)
 			last_ti_popup_ns = now;
 			edit_is_address = 1;
 			edit_start();
-		} else if (!pointer_buttons && ti_open_at && now - ti_open_at > 80000000ULL) {
+		} else if (!pointer_buttons && ti_open_at && now >= ti_open_at) {
 			ti_open_at = 0;
 			last_click_ns = 0;
 			last_ti_popup_ns = now;
-			edit_is_address = (ti_purpose == 5);
+			edit_is_address = (ti_purpose == 5) || (address_touched != 0);
+			address_touched = 0;
 			edit_start();
 		}
 		switch (cdp_wanted()) {
