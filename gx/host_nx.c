@@ -132,8 +132,13 @@ static void cores_init(void)
 {
 	u64 mask = 0;
 
-	if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && mask)
+	if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && mask) {
+#ifdef __SWITCH2__
 		cores = mask;
+#else
+		cores = mask & 0x7 ? mask & 0x7 : mask;
+#endif
+	}
 	core_count = 0;
 	for (int i = 0; i < 64; i++)
 		if (cores >> i & 1)
@@ -1092,7 +1097,7 @@ int host_protect(void *addr, size_t len, int prot)
  * tab, ran out of the 1.6 GB). */
 int host_memory_low(void)
 {
-	return pool_free < pool_pages / 3;
+	return pool_free < pool_pages / 4;
 }
 
 int host_decommit(void *addr, size_t len)

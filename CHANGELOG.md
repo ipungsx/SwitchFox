@@ -7,8 +7,6 @@ All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in
 ### Changed
 - **Default to Software WebRender**:
   - Changed Launcher Settings default from Hardware WebRender to Software WebRender (`hw_render = 0` in `gx/launcher/main.c`), keeping Hardware WebRender available as an opt-in toggle and Hardware H.264 video decode enabled by default.
-- **CPU core utilization**:
-  - Removed the artificial `mask & 0x7` clamp in `cores_init()` (`gx/host_nx.c`) so SwitchFox uses every CPU core granted by Horizon OS.
 
 ### Fixed
 - **Address bar OK button not triggering navigation**:
@@ -16,7 +14,7 @@ All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in
 - **On-screen keyboard not opening reliably on input field taps**:
   - Triggered `swkbd` on re-tapping an already-focused text input (`ti_enabled == 1`), shortened the popup delay (`80 ms` -> `40 ms`) and cooldown (`1.5 s` -> `600 ms`), and widened the tap-to-commit window (`2.5 s` / `1.5 s`) in `gx/wl.c`.
 - **Guest memory OOM (`0 MB given back`) & `KMemoryBlock` cutoff (`8504`) during heavy browsing/video**:
-  - Reclaimed contiguous `>= 128 KB` RW `MADV_DONTNEED` and `MADV_FREE` runs in `gx/gmem.c` when `host_memory_low()` is active, and started low-memory reclaim earlier (`pool_free < pool_pages / 3` in `gx/host_nx.c`).
+  - Reclaimed contiguous `>= 256 KB` RW `MADV_DONTNEED` runs under low memory in `gx/gmem.c` while keeping `MADV_FREE` restricted to whole 1 MB `DATA_UNIT`-aligned chunks (preventing sub-chunk reclaim races) and verifying `host_decommit()` succeeds before clearing `PG_COMMITTED`.
   - Tightened Firefox memory cache, media cache, image surface cache, and SpiderMonkey GC high-water mark prefs in `gx/build-firefox.sh`.
   - Raised `KERNEL_BLOCKS_MAX` in `gx/host_nx.c` from `8500` to `9200` to prevent premature cutoff while keeping ~1,000 blocks of safety margin below Horizon OS's limit.
 - **96-thread exhaustion when opening popup/secondary WebRender windows during media playback**:
