@@ -17,6 +17,8 @@ All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in
   - Reclaimed contiguous `>= 256 KB` RW `MADV_DONTNEED` runs under low memory in `gx/gmem.c` while keeping `MADV_FREE` restricted to whole 1 MB `DATA_UNIT`-aligned chunks (preventing sub-chunk reclaim races) and verifying `host_decommit()` succeeds before clearing `PG_COMMITTED`.
   - Tightened Firefox memory cache, media cache, image surface cache, and SpiderMonkey GC high-water mark prefs in `gx/build-firefox.sh`.
   - Raised `KERNEL_BLOCKS_MAX` in `gx/host_nx.c` from `8500` to `9200` to prevent premature cutoff while keeping ~1,000 blocks of safety margin below Horizon OS's limit.
+- **Hardware WebRender host crash on EGL surface recovery (`0x300d` -> `0x300b`)**:
+  - Re-applied `nwindowSetTransform`, `nwindowSetDimensions`, and `nwindowSetCrop` after `nwindowReleaseBuffers` in `gl_screen()` (`gx/host_nx.c`) so recreated EGL window surfaces do not fail `eglMakeCurrent` with `0x300b` (`EGL_BAD_NATIVE_WINDOW`).
 - **96-thread exhaustion when opening popup/secondary WebRender windows during media playback**:
   - Shortened `nsThreadPool` default idle timeout in `gx/build-firefox.sh` from `7.5s` to `3.75s` so idle pool threads exit faster.
   - Reserved 14 critical thread slots (`host_thread_budget` cutoff `82/96` in `gx/host_nx.c` and `gx/host_posix.c`).

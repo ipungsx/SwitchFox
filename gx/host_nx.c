@@ -2324,6 +2324,9 @@ static void *gl_screen(void *dpy, void *config)
 		host_log("gx: gl: the screen is refused (%#x), again in 50 ms\n", eglGetError());
 		svcSleepThread(50000000ULL);
 		nwindowReleaseBuffers(win);
+		nwindowSetTransform(win, 0);
+		nwindowSetDimensions(win, nw, nh);
+		nwindowSetCrop(win, 0, 0, nw, nh);
 		window_surface = eglCreateWindowSurface(dpy, config, win, NULL);
 	}
 	if (window_surface == EGL_NO_SURFACE)
