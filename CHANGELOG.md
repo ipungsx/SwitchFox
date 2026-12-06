@@ -2,23 +2,25 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
-## [v2.2.10]
+## [v2.2.11]
 
 ### Changed
 - **Default to Software WebRender**:
   - Changed Launcher Settings default from Hardware WebRender to Software WebRender (`hw_render = 0` in `gx/launcher/main.c`), keeping Hardware WebRender available as an opt-in toggle and Hardware H.264 video decode enabled by default.
 
 ### Fixed
+- **Random freezes & crashes (`v2.2.10` regressions)**:
+  - Restored the Switch 1 `mask & 0x7` core clamp in `cores_init()` (`gx/host_nx.c`) so Firefox threads stay on application cores 0-2 and do not starve Horizon OS Core 3.
+  - Restricted `MADV_FREE` reclaim in `gx/gmem.c` to whole 1 MB `DATA_UNIT`-aligned chunks (preventing sub-chunk reclaim races), kept synchronous `>= 256 KB` RW `MADV_DONTNEED` reclaim under low memory (`pool_free < pool_pages / 4`), and verified `host_decommit()` succeeds before clearing `PG_COMMITTED`.
+- **Hardware WebRender host crash on EGL surface recovery (`0x300d` -> `0x300b`)**:
+  - Re-applied `nwindowSetTransform`, `nwindowSetDimensions`, and `nwindowSetCrop` after `nwindowReleaseBuffers` in `gl_screen()` (`gx/host_nx.c`) so recreated EGL window surfaces do not fail `eglMakeCurrent` with `0x300b` (`EGL_BAD_NATIVE_WINDOW`).
 - **Address bar OK button not triggering navigation**:
   - Preserved `address_touched` when `zwp_text_input_v3` opens the on-screen keyboard before `ADDRESS_FOCUS_NS` expires (Firefox GTK3 reports `ti_purpose == 0` for the URL bar), and flushed typed text with a 25 ms deferred Enter (`enter_at`) in `gx/wl.c` so Firefox commits the URL before navigating.
 - **On-screen keyboard not opening reliably on input field taps**:
   - Triggered `swkbd` on re-tapping an already-focused text input (`ti_enabled == 1`), shortened the popup delay (`80 ms` -> `40 ms`) and cooldown (`1.5 s` -> `600 ms`), and widened the tap-to-commit window (`2.5 s` / `1.5 s`) in `gx/wl.c`.
 - **Guest memory OOM (`0 MB given back`) & `KMemoryBlock` cutoff (`8504`) during heavy browsing/video**:
-  - Reclaimed contiguous `>= 256 KB` RW `MADV_DONTNEED` runs under low memory in `gx/gmem.c` while keeping `MADV_FREE` restricted to whole 1 MB `DATA_UNIT`-aligned chunks (preventing sub-chunk reclaim races) and verifying `host_decommit()` succeeds before clearing `PG_COMMITTED`.
   - Tightened Firefox memory cache, media cache, image surface cache, and SpiderMonkey GC high-water mark prefs in `gx/build-firefox.sh`.
   - Raised `KERNEL_BLOCKS_MAX` in `gx/host_nx.c` from `8500` to `9200` to prevent premature cutoff while keeping ~1,000 blocks of safety margin below Horizon OS's limit.
-- **Hardware WebRender host crash on EGL surface recovery (`0x300d` -> `0x300b`)**:
-  - Re-applied `nwindowSetTransform`, `nwindowSetDimensions`, and `nwindowSetCrop` after `nwindowReleaseBuffers` in `gl_screen()` (`gx/host_nx.c`) so recreated EGL window surfaces do not fail `eglMakeCurrent` with `0x300b` (`EGL_BAD_NATIVE_WINDOW`).
 - **96-thread exhaustion when opening popup/secondary WebRender windows during media playback**:
   - Shortened `nsThreadPool` default idle timeout in `gx/build-firefox.sh` from `7.5s` to `3.75s` so idle pool threads exit faster.
   - Reserved 14 critical thread slots (`host_thread_budget` cutoff `82/96` in `gx/host_nx.c` and `gx/host_posix.c`).
