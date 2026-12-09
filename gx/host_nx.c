@@ -4403,18 +4403,25 @@ static const unsigned char hid_modifier_keys[8] = { 29, 42, 56, 125, 97, 54, 100
 
 static void keyboard_poll(void)
 {
-	static u64 was[4];
+	static u64 was[4], last_sample;
 	static int ready;
-	HidKeyboardState state;
-	u64 keys[4];
+	HidKeyboardState states[16];
+	size_t n;
 
 	if (!ready) {
 		hidInitializeKeyboard();
 		ready = 1;
 	}
-	if (!hidGetKeyboardStates(&state, 1))
+	n = hidGetKeyboardStates(states, 16);
+	if (!n)
 		return;
-	memcpy(keys, state.keys, sizeof(keys));
+	for (int idx = last_sample ? (int)n - 1 : 0; idx >= 0; idx--) {
+		HidKeyboardState state = states[idx];
+		u64 keys[4];
+
+		if (last_sample && state.sampling_number <= last_sample)
+			continue;
+		memcpy(keys, state.keys, sizeof(keys));
 	/* The modifiers held, also when only said apart from the keys. */
 	if (state.modifiers & HidKeyboardModifier_Control)
 		keys[3] |= 1ULL << (0xe0 - 0xc0);
@@ -4441,7 +4448,9 @@ static void keyboard_poll(void)
 				continue;
 			push(now ? CDP_KEY_DOWN : CDP_KEY_UP, key, 0);
 		}
-	memcpy(was, keys, sizeof(was));
+		memcpy(was, keys, sizeof(was));
+	}
+	last_sample = states[0].sampling_number;
 }
 
 /* Everything held is let go: when the overlay opens, or the mode changes. */
@@ -4761,6 +4770,68 @@ static void cursor_hide(u64 now)
 		cursor_shown = 0;
 		cursor_moved = now;
 	}
+}
+
+static void mouse_poll(u64 now)
+{
+	static const struct { u32 bit; int code; } buttons[] = {
+		{ HidMouseButton_Left, 0x110 },
+		{ HidMouseButton_Right, 0x111 },
+		{ HidMouseButton_Middle, 0x112 },
+		{ HidMouseButton_Back, 0x113 },
+		{ HidMouseButton_Forward, 0x114 },
+	};
+	static u64 last_sample;
+	static u32 held;
+	static int ready;
+	HidMouseState states[16];
+	size_t n;
+	int dx = 0, dy = 0, wx = 0, wy = 0;
+
+	if (!ready) {
+		hidInitializeMouse();
+		ready = 1;
+	}
+	n = hidGetMouseStates(states, 16);
+	if (!n)
+		return;
+	if (!last_sample) {
+		last_sample = states[0].sampling_number;
+		held = states[0].buttons;
+		return;
+	}
+	for (int i = (int)n - 1; i >= 0; i--) {
+		if (states[i].sampling_number <= last_sample)
+			continue;
+		dx += states[i].delta_x;
+		dy += states[i].delta_y;
+		wx += states[i].wheel_delta_x;
+		wy += states[i].wheel_delta_y;
+	}
+	last_sample = states[0].sampling_number;
+	if (dx || dy) {
+		cursor_shown = 1;
+		cursor_moved = now;
+		push(CDP_MOTION, dx, dy);
+	}
+	if (wx || wy) {
+		int nx = abs(wx) >= 120 ? wx / 120 : wx;
+		int ny = abs(wy) >= 120 ? wy / 120 : wy;
+
+		if (nx || ny) {
+			cursor_shown = 1;
+			cursor_moved = now;
+			push(CDP_SCROLL, nx * 53, -ny * 53);
+		}
+	}
+	for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
+		if ((states[0].buttons ^ held) & buttons[i].bit) {
+			cursor_shown = 1;
+			cursor_moved = now;
+			push(CDP_BUTTON, buttons[i].code, !!(states[0].buttons & buttons[i].bit));
+		}
+	}
+	held = states[0].buttons;
 }
 
 #ifdef __SWITCH2__
@@ -5171,8 +5242,10 @@ static int poll_input(struct cdp_input *in)
 			return 0;
 	}
 
-	if (wayland && !overlay_is_open())
+	if (wayland && !overlay_is_open()) {
 		keyboard_poll();
+		mouse_poll(now);
+	}
 	padUpdate(&pad);
 	down = padGetButtonsDown(&pad);
 	/* + opens the overlay (overlay.c), which has the pad until it closes;

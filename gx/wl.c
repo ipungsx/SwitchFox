@@ -1192,7 +1192,7 @@ static void clip_step(uint64_t now)
 
 static uint32_t text_input_id, ti_entered, ti_purpose;
 static int ti_pending_enable, ti_enabled;
-static uint64_t last_click_ns, ti_open_at, last_ti_popup_ns, enter_at;
+static uint64_t last_click_ns, ti_open_at, last_ti_popup_ns, enter_at, last_phys_key_ns;
 static char ti_pending_surr[512], ti_surrounding[512];
 
 /* The active top-level window has the keyboard as soon as there are both:
@@ -1512,7 +1512,7 @@ static void request(uint32_t id, uint16_t opcode, const uint32_t *w, uint32_t wo
 				lkl_sys_close(map);
 			}
 			if (has_keymap && o->version >= 4)
-				event(w[0], 5, "ii", 0, 0);   /* repeat_info: we do the repeating */
+				event(w[0], 5, "ii", 25, 400);   /* repeat_info: 25/s after 400 ms */
 			keyboard_focus();
 		} else if (opcode == 2) {
 			create(w[0], T_TOUCH, o->version);
@@ -2576,6 +2576,11 @@ static void input(const struct cdp_input *in, uint32_t ms)
 		break;
 	case CDP_KEY_DOWN:
 	case CDP_KEY_UP:
+		if (in->type == CDP_KEY_DOWN) {
+			last_phys_key_ns = host_now_ns();
+			address_touched = 0;
+			ti_open_at = 0;
+		}
 		if (keyboard_id && keyboard_inside && has_keymap) {
 			/* Shift, Control, Alt and the logo key: the client is
 			 * told which are held (the masks of the US key map). */
@@ -2621,7 +2626,7 @@ static void input(const struct cdp_input *in, uint32_t ms)
 				pointer_buttons &= ~bit;
 				if (!pointer_buttons && pointer_enter())
 					pointer_frame();
-				if (in->x == 0x110 && !dragged) {
+				if (in->x == 0x110 && !dragged && !last_phys_key_ns) {
 					uint64_t now_click = host_now_ns();
 
 					last_click_ns = now_click;

@@ -2,6 +2,18 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.12]
+
+### Added
+- **USB Mouse & Keyboard support (`gx/host_nx.c`, `gx/wl.c`)**:
+  - Added full USB HID mouse support (`hidInitializeMouse` / `hidGetMouseStates`) with buffered delta motion, vertical/horizontal scroll wheel, and 5 buttons (Left, Right, Middle, Back, Forward).
+  - Upgraded USB HID keyboard polling (`keyboard_poll`) to replay all buffered `HidKeyboardState` samples in order so fast typing does not drop keystrokes.
+  - Enabled Wayland `wl_keyboard.repeat_info` (25 chars/sec after 400 ms) for smooth key repeat (Backspace, Arrow keys, etc.) and suppressed auto-opening the blocking on-screen keyboard on mouse clicks once a physical keyboard is used (touchscreen taps and controller shortcuts still open `swkbd`).
+
+### Fixed
+- **Long-session `KMemoryBlock` fragmentation (`9984` blocks after ~26 min)**:
+  - Raised the low-memory sub-1MB `MADV_DONTNEED` reclaim threshold in `gx/gmem.c` from `256 KB` to `512 KB` so `mozjemalloc` 1008 KB chunk purges are still reclaimed while avoiding excessive 1 MB `DATA_UNIT` block splitting.
+
 ## [v2.2.11]
 
 ### Changed
