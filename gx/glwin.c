@@ -253,8 +253,9 @@ static int prepare(void *dpy, void *config)
 			}
 			err = GetError();
 		}
-		host_log("gx: gl: cannot draw on the screen (%#x)\n", err);
-		if (!ready || (err != 0x300b && err != 0x300d) || ++prepare_fails >= 3)
+		if (prepare_fails < 3)
+			host_log("gx: gl: cannot draw on the screen (%#x)\n", err);
+		if (!ready || (err != 0x300b && err != 0x300d) || ++prepare_fails >= 30)
 			failed = 1;
 		return -1;
 	}
@@ -642,19 +643,36 @@ static void present(void *dpy, struct window *presented, unsigned gone)
 		}
 		if (host->presented)
 			host->presented(dpy, screen);
-		if (!SwapBuffers(dpy, screen)) {
-			/* The screen is gone from under us: on the Switch 2, while
-			 * a page loads, Zink at times makes its swapchain again,
-			 * OunceVK refuses it (VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
-			 * the window did not change size, with the boost or
-			 * without) and Zink kills it: every picture after was
-			 * lost, the screen black for good (after a search, it was
-			 * seen first). Made again, as for a turn. */
-			static unsigned remade;
+		{
+			static unsigned swap_fails;
 
-			host_log("gx: gl: the screen is lost (%#x): made again (%u)\n", GetError(), ++remade);
-			if (screen_config && turn_screen(dpy, &was_draw, &was_read))
-				host_log("gx: gl: the lost screen could not be made again\n");
+			if (!SwapBuffers(dpy, screen)) {
+#ifdef __SWITCH2__
+				/* The screen is gone from under us: on the Switch 2, while
+				 * a page loads, Zink at times makes its swapchain again,
+				 * OunceVK refuses it (VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
+				 * the window did not change size, with the boost or
+				 * without) and Zink kills it: every picture after was
+				 * lost, the screen black for good (after a search, it was
+				 * seen first). Made again, as for a turn. */
+				static unsigned remade;
+
+				host_log("gx: gl: the screen is lost (%#x): made again (%u)\n", GetError(), ++remade);
+				if (screen_config && turn_screen(dpy, &was_draw, &was_read))
+					host_log("gx: gl: the lost screen could not be made again\n");
+#else
+				/* On Switch 1 (Mesa Gallium NVC0 + NWindow), transient 0x300d
+				 * happens during applet/focus transitions; tearing down screen
+				 * and Firefox's Pbuffer canvas via turn_screen() triggers 0x300b
+				 * and Mesa host heap corruption. Skip the frame and let NWindow
+				 * resume on the next swap. */
+				if (!swap_fails++)
+					host_log("gx: gl: swap skipped (%#x), waiting for screen\n", GetError());
+#endif
+			} else if (swap_fails) {
+				host_log("gx: gl: screen resumed after %u skipped swap(s)\n", swap_fails);
+				swap_fails = 0;
+			}
 		}
 	}
 	MakeCurrent(dpy, was_draw, was_read, was_context);

@@ -2,6 +2,13 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.13]
+
+### Fixed
+- **Hardware WebRender host crash (`exception 0x101`) after `the screen is lost (0x300d)`**:
+  - Stopped calling `turn_screen()` on transient `eglSwapBuffers` `0x300d` failures on Switch 1 (`gx/glwin.c`), which was a Switch 2 Zink/OunceVK workaround that tore down `NWindow` and Firefox's active Pbuffer canvas and caused `0x300b` (`EGL_BAD_NATIVE_WINDOW`) followed by Mesa host heap corruption.
+  - Increased transient `0x300b`/`0x300d` tolerance in `prepare()` (`gx/glwin.c`) so brief applet/focus transitions do not permanently disable presentation.
+
 ## [v2.2.12]
 
 ### Added
