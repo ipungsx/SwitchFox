@@ -103,7 +103,9 @@ extern int lkl_blk_sync;   /* gx/lkl/virtio_blk.c */
  * each) and a preview opening another, went to 470 MB and lost the GPU at
  * 448. Less when the homebrew runs as an applet and the whole heap is a few
  * hundred megabytes. */
+static int hw_render;           /* -G: hardware WebRender (GPU/EGL) */
 #define HEAP_KEPT (512UL << 20)
+#define HEAP_KEPT_HW (768UL << 20)
 #define HEAP_KEPT_SMALL (48UL << 20)
 #define POOL_WORTH_IT (192UL << 20)
 #define POOL_MAX ((2048UL - 16) << 20)   /* see host_reserve() */
@@ -735,7 +737,7 @@ void host_arena_window(int kind, uint64_t *start, uint64_t *end)
 
 void *host_reserve(size_t *len)
 {
-	size_t size = 0, kept = HEAP_KEPT;
+	size_t size = 0, kept = hw_render ? HEAP_KEPT_HW : HEAP_KEPT;
 	void *addr;
 
 	if (ro_open())
@@ -1636,7 +1638,9 @@ void host_shared_free(int handle)
  * there is, and its top goes back to the system for shared memory. Leaving
  * through the Homebrew Menu is no longer possible after that (it believes the
  * heap is whole), which is why gx always ends the process. */
-#define SHARED_BUDGET (384UL << 20)
+/* Firefox ESR single-process peaks at 3-4 shared chunks (48-64 MB); 128 MB
+ * gives 2x headroom while returning 256 MB of real RAM to the heap for Mesa/NVDEC. */
+#define SHARED_BUDGET (128UL << 20)
 #ifdef __SWITCH2__
 /* None on the Switch 2: the game's process homebrew runs in may not create
  * shared memory (no svcCreateSharedMemory in its policy, nor in RO's or
@@ -2283,7 +2287,6 @@ static void *gl_raw(const char *name)
 	return (void *)eglGetProcAddress(name);
 }
 
-static int hw_render;           /* -G: hardware WebRender (GPU/EGL) */
 static int lite_mode;           /* -L: disable web fonts & extra preloads */
 static int perf_boost;          /* -B: keep CPU boost active during browsing */
 static int hw_video;            /* -V: hardware H.264 decode via NVDEC */

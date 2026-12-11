@@ -2,6 +2,13 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.14]
+
+### Fixed
+- **Hardware WebRender + NVDEC host heap exhaustion (`0x300b` -> `exception 0x101`)**:
+  - Reduced `SHARED_BUDGET` in `gx/host_nx.c` from `384 MB` (sized for multi-process Chromium) to `128 MB` (2x single-process Firefox ESR's 48-64 MB peak), returning `256 MB` of real RAM to the process heap.
+  - Raised host heap reservation to `768 MB` (`HEAP_KEPT_HW`) when Hardware WebRender is enabled so Mesa 26.3.1 GPU buffers, shaders, thread stacks, and dual NVDEC decoders no longer exhaust host heap, while keeping the full `1872 MB` guest pool (and expanding Software WebRender's guest pool up to `2032 MB`).
+
 ## [v2.2.13]
 
 ### Fixed
