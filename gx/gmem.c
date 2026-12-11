@@ -1636,26 +1636,13 @@ long gmem_mprotect(uint64_t addr, uint64_t len, int prot)
 /*
  * Data the guest let go via MADV_DONTNEED / MADV_FREE: whole 1 MB DATA_UNIT runs
  * go back to the host (freeing RAM and Horizon KMemoryBlock records) and recommit
- * zeroed on demand in gmem_fault() (RW) or mprotect() (PROT_NONE). Under low
- * memory, synchronous MADV_DONTNEED RW runs >= 256 KB (e.g. mozjemalloc's 1008 KB
- * chunk purges after its 16 KB header) are also decommitted directly.
+ * zeroed on demand in gmem_fault() (RW) or mprotect() (PROT_NONE). Partial edges
+ * are zeroed in place so host mappings and pool slots are never split below 1 MB.
  */
-static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot, int low)
+static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot)
 {
 	const uint64_t unit = DATA_UNIT / GX_PAGE;
 
-	if (low && (keep_prot & GX_PROT_WRITE) && q - p >= 128) {
-		uint64_t a = (uint64_t)arena + p * GX_PAGE;
-		uint64_t len = (q - p) * GX_PAGE;
-
-		if (!image_of(a) && !image_of(a + len - 1) &&
-		    host_decommit((void *)a, len) == 0) {
-			memset(&page_state[p], PG_USED | (keep_prot & PG_PROT), q - p);
-			count_committed(-(int64_t)(q - p), 0);
-			madv_released += q - p;
-			return;
-		}
-	}
 	while (p < q) {
 		uint64_t u = (p + unit) & ~(unit - 1);
 		uint64_t a = (uint64_t)arena + p * GX_PAGE;
@@ -1707,7 +1694,7 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 				uint64_t q0 = q & ~(unit - 1);
 
 				if (q0 > p0)
-					release_data(p0, q0, state & PG_PROT, 0);
+					release_data(p0, q0, state & PG_PROT);
 			}
 			p = q;
 		}
@@ -1736,11 +1723,11 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 			count_committed(-(int64_t)(q - p), 0);
 			madv_wx += q - p;
 		} else if (low && !(state & PG_PROT) && is_data((uint64_t)arena + p * GX_PAGE, 0)) {
-			release_data(p, q, 0, low);
+			release_data(p, q, 0);
 		} else if ((state & GX_PROT_WRITE) && !(state & GX_PROT_EXEC) &&
-			   ((low && q - p >= 128) || (q - p) >= DATA_UNIT / GX_PAGE) &&
+			   (low || (q - p) >= DATA_UNIT / GX_PAGE) &&
 			   is_data((uint64_t)arena + p * GX_PAGE, 0)) {
-			release_data(p, q, state & PG_PROT, low);
+			release_data(p, q, state & PG_PROT);
 		} else if (state & GX_PROT_WRITE) {
 			/* Cleared and kept. */
 			memset(arena + p * GX_PAGE, 0, (q - p) * GX_PAGE);

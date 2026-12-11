@@ -9,6 +9,9 @@ All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in
   - Reduced `SHARED_BUDGET` in `gx/host_nx.c` from `384 MB` (sized for multi-process Chromium) to `128 MB` (2x single-process Firefox ESR's 48-64 MB peak), returning `256 MB` of real RAM to the process heap.
   - Raised host heap reservation to `768 MB` (`HEAP_KEPT_HW`) when Hardware WebRender is enabled so Mesa 26.3.1 GPU buffers, shaders, thread stacks, and dual NVDEC decoders no longer exhaust host heap, while keeping the full `1872 MB` guest pool (and expanding Software WebRender's guest pool up to `2032 MB`).
 
+- **Horizon OS `KMemoryBlock` exhaustion (`10462` records) during long browsing sessions**:
+  - Removed sub-1MB unaligned `host_decommit()` splitting in `release_data()` (`gx/gmem.c`) so 1 MB `DATA_UNIT` host mappings and pool slots are never fragmented below `DATA_UNIT`, keeping kernel memory block counts well below Horizon OS's limit.
+
 ## [v2.2.13]
 
 ### Fixed
