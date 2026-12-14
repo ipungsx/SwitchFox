@@ -819,11 +819,17 @@ static size_t page_of(void *addr) { return ((uint8_t *)addr - arena) / GX_PAGE; 
 
 static size_t pool_take(size_t n, size_t *first)
 {
-	if (n >= POOL_LARGE && n <= pool_pages) {
+	/* Treat >= 960 KB (240+ pages: 1020 KB stacks, 1008 KB mozjemalloc chunks)
+	 * as 1 MB-aligned top-of-pool slots so they never fragment the small region. */
+	if (n >= 240 && n <= pool_pages) {
+		size_t stride = (n + POOL_LARGE - 1) & ~(size_t)(POOL_LARGE - 1);
+
 		/* All of it in one run, the highest there is; in pieces as for
 		 * small ones if the pool has no such run left. */
-		for (size_t p = (pool_pages - n) & ~(size_t)(POOL_LARGE - 1);; p -= POOL_LARGE) {
-			if (!pool_used[p] && !pool_used[p + n - 1] && !memchr(&pool_used[p], 1, n)) {
+		if (stride <= pool_pages)
+		for (size_t p = (pool_pages - stride) & ~(size_t)(POOL_LARGE - 1);; p -= POOL_LARGE) {
+			if (p + n <= pool_pages && !pool_used[p] && !pool_used[p + n - 1] &&
+			    !memchr(&pool_used[p], 1, n)) {
 				memset(&pool_used[p], 1, n);
 				pool_free -= n;
 				*first = p;
@@ -1100,6 +1106,11 @@ int host_protect(void *addr, size_t len, int prot)
 int host_memory_low(void)
 {
 	return pool_free < pool_pages / 4;
+}
+
+int host_blocks_ok(void)
+{
+	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
 }
 
 int host_decommit(void *addr, size_t len)
@@ -1530,6 +1541,11 @@ int host_memory_low(void)
 	svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
 	svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 	return total - used < PHYSICAL_LOW || pool_free < pool_pages / 8;
+}
+
+int host_blocks_ok(void)
+{
+	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
 }
 
 int host_decommit(void *addr, size_t len)

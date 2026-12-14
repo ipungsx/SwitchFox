@@ -2,6 +2,15 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.15]
+
+### Fixed
+- **Comprehensive OOM (`out of guest memory`, `0 MB given back`) & `KMemoryBlock` fragmentation (`9727` records) fix**:
+  - **Pool alignment (`gx/host_nx.c`)**: Routed `>= 960 KB` (`240+` pages, including Firefox's `1020 KB` stacks/buffers and `1008 KB` `mozjemalloc` chunks) to 1 MB-aligned top-of-pool slots in `pool_take()`, stopping hundreds of ~1 MB allocations from fragmenting the small-alloc region.
+  - **Guarded `mozjemalloc` chunk reclaim (`gx/gmem.c`, `gx/host_nx.c`)**: Added `host_blocks_ok()` (`kernel_blocks < 7700`) and reclaimed full `mozjemalloc` chunk tails (`>= 960 KB`, catching 1008 KB purges after the 16 KB chunk header) under low memory only while `KMemoryBlock` headroom is safe.
+  - **Lazy demand-commit (`gx/gmem.c`)**: Made fresh `>= 2 MB` anonymous RW `mmap()` mappings commit lazily per 1 MB `DATA_UNIT` in `gmem_fault()` instead of eagerly committing untouched pages.
+  - **Tighter Firefox RAM & GC ceilings (`gx/build-firefox.sh`)**: Lowered media/memory/surface caches (`16 MB` / `8 MB`), lowered SpiderMonkey GC high-water mark (`16 MB`) and heap growth max (`125%`), and enabled `javascript.options.mem.notify`.
+
 ## [v2.2.14]
 
 ### Fixed

@@ -171,6 +171,7 @@ int host_decommit(void *addr, size_t len);
 /* Whether the memory left to commit is getting short: what the guest lets go
  * is then given back to the host rather than kept for it. */
 int host_memory_low(void);
+int host_blocks_ok(void);
 void host_flush_icache(void *addr, size_t len);
 /* Memory that can be mapped at several addresses of the arena at once, for
  * shared file mappings; always all of it (len is its size), which is the only

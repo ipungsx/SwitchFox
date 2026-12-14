@@ -125,6 +125,11 @@ int host_memory_low(void)
 	return low && *low == '1';
 }
 
+int host_blocks_ok(void)
+{
+	return 1;
+}
+
 /* Linux has no need of them, but the Switch does and what runs here should
  * run there: the same size, unless GX_SHARED_CHUNK_MB says otherwise (0 gives
  * each file its own piece). */
