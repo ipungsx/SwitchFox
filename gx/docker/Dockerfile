@@ -11,4 +11,23 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     firefox-esr:arm64 fonts-dejavu-core e2fsprogs \
     libxkbcommon-tools xkb-data \
     && rm -rf /var/lib/apt/lists/*
+# Build minimal decoder-only FFmpeg 5.1.6 (exact ABI: libavcodec.so.59, libavutil.so.57,
+# libswresample.so.4) so Firefox + NVDEC bridge do not map ~120 MB of unused Debian encoders/codecs.
+RUN git clone --depth 1 --branch n5.1.6 https://github.com/FFmpeg/FFmpeg.git /tmp/ffmpeg && \
+    cd /tmp/ffmpeg && \
+    ./configure \
+      --prefix=/usr/local/ffmpeg-min \
+      --arch=aarch64 --target-os=linux --enable-cross-compile \
+      --cross-prefix=aarch64-linux-gnu- \
+      --extra-cflags="-O2" \
+      --disable-everything --disable-programs --disable-doc --disable-debug \
+      --disable-avdevice --disable-avformat --disable-avfilter --disable-swscale --disable-postproc \
+      --disable-network --disable-autodetect --disable-zlib --enable-pthreads \
+      --enable-shared --disable-static --enable-pic \
+      --enable-decoder=h264,aac,aac_latm,mp3,mp3float,opus,vorbis,vp8,vp9,flac,pcm_s16le,pcm_s16be,pcm_f32le,pcm_u8 \
+      --enable-parser=h264,aac,aac_latm,mpegaudio,opus,vorbis,vp8,vp9,flac && \
+    make -j"$(nproc)" && make install && \
+    aarch64-linux-gnu-strip --strip-unneeded /usr/local/ffmpeg-min/lib/*.so.* && \
+    ls -lh /usr/local/ffmpeg-min/lib/ && \
+    rm -rf /tmp/ffmpeg
 WORKDIR /project

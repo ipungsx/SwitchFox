@@ -587,6 +587,15 @@ pref("browser.ml.chat.enabled", false);
 pref("browser.ml.linkPreview.enabled", false);
 pref("extensions.ml.enabled", false);
 pref("network.http.rcwn.enabled", false);
+pref("dom.serviceWorkers.enabled", false);
+pref("dom.push.enabled", false);
+pref("dom.webnotifications.enabled", false);
+pref("media.peerconnection.enabled", false);
+pref("reader.parse-on-load.enabled", false);
+pref("layout.spellcheckDefault", 0);
+pref("pdfjs.disabled", true);
+pref("devtools.enabled", false);
+pref("gfx.font_rendering.opentype_svg.enabled", false);
 pref("ui.systemUsesDarkTheme", 1);
 EOF
 	cp "$ROOT/usr/lib/firefox-esr/defaults/pref/firefox2switch.js" "$ROOT/etc/firefox-esr/firefox-esr.js"
@@ -615,10 +624,12 @@ EOF
 	# Collect every shared library needed by firefox-esr and its internal .so modules
 	echo "== collecting arm64 shared libraries"
 	LIBS_LIST=$(mktemp)
+	FFMPEG_LIB="$ARM64_LIB"
+	[ -e /usr/local/ffmpeg-min/lib/libavcodec.so.59 ] && FFMPEG_LIB=/usr/local/ffmpeg-min/lib
 	for bin in "$FIREFOX_BIN" "$FIREFOX_DIR"/*.so \
-		$ARM64_LIB/libavcodec.so.59 $ARM64_LIB/libavutil.so.57 $ARM64_LIB/libswresample.so.4; do
+		$FFMPEG_LIB/libavcodec.so.59 $FFMPEG_LIB/libavutil.so.57 $FFMPEG_LIB/libswresample.so.4; do
 		[ -e "$bin" ] || continue
-		$QEMU $ARM64_LD --library-path "$FIREFOX_DIR:$ARM64_LIB" --list "$bin" 2>/dev/null \
+		$QEMU $ARM64_LD --library-path "$FFMPEG_LIB:$FIREFOX_DIR:$ARM64_LIB" --list "$bin" 2>/dev/null \
 			| awk '$2 == "=>" && $3 ~ /^\// { print $3 }' >>"$LIBS_LIST"
 	done
 	# Add runtime-loaded GTK3, Wayland, NSS, GdkPixbuf, and FFmpeg (H.264/AAC/MP4) codec libraries
@@ -630,7 +641,7 @@ EOF
 		$ARM64_LIB/libgtk-3.so.0 $ARM64_LIB/libgdk-3.so.0 $ARM64_LIB/libxkbcommon.so.0 \
 		$ARM64_LIB/libdbus-1.so.3 $ARM64_LIB/libdbus-glib-1.so.2 \
 		$ARM64_LIB/libepoxy.so.0 $ARM64_LIB/libatk-1.0.so.0 $ARM64_LIB/libatk-bridge-2.0.so.0 \
-		$ARM64_LIB/libavcodec.so.59 $ARM64_LIB/libavutil.so.57 $ARM64_LIB/libswresample.so.4; do
+		$FFMPEG_LIB/libavcodec.so.59 $FFMPEG_LIB/libavutil.so.57 $FFMPEG_LIB/libswresample.so.4; do
 		[ -e "$extra" ] && echo "$extra" >>"$LIBS_LIST"
 	done
 

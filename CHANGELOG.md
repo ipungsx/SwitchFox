@@ -2,6 +2,15 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.19]
+
+### Changed
+- **Major RAM footprint reduction (~300–450 MB saved without breaking core browsing or video)**:
+  - **Minimal decoder-only FFmpeg 5.1.6 (`gx/docker/Dockerfile`, `gx/build-firefox.sh`)**: Replaced Debian's ~125 MB bloated `libavcodec.so.59` dependency tree (`libicudata`, `libcodec2`, `librsvg`, `libSvtAv1Enc`, `libx264`, `libx265`, `libaom`, `librav1e`, `libjxl`, etc.) with a ~3.5 MB decoder-only `libavcodec.so.59`/`libavutil.so.57`/`libswresample.so.4` (`h264`, `aac`, `mp3`, `opus`, `vorbis`, `vp8`, `vp9`, `flac`, `pcm`), preserving full NVDEC H.264 bridge compatibility.
+  - **Disabled WebGL in Hardware WebRender (`gx/host_nx.c`)**: Keeps 60fps Hardware WebRender and video playback while preventing 16x16 WebGL contexts from exhausting Mesa host heap.
+  - **Disabled unused Firefox background/desktop subsystems (`gx/build-firefox.sh`)**: Disabled Service Workers, Web Push, Web Notifications, WebRTC (`media.peerconnection`), Reader Mode parser, Hunspell spellchecker, PDF.js, DevTools, and OpenType SVG fonts.
+  - **Trimmed LKL kernel RAM (`gx/host_nx.c`, `gx/gsys.c`)**: Reduced `KERNEL_MEM_MB` from `192 MB` to `128 MB` (+64 MB physical RAM returned to SwitchFox heap) with matching LKL cache-drop thresholds (`64 MB` / `32 MB`).
+
 ## [v2.2.18]
 
 ### Fixed

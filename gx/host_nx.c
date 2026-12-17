@@ -87,7 +87,7 @@
  * thread that is its timer: two threads making syscalls at once paid 55 us a
  * call and 35 with it, and a page animating 400 boxes went from 27 to 38
  * pictures a second. -xh in programs.txt starts the kernel without it. */
-#define KERNEL_MEM_MB 192
+#define KERNEL_MEM_MB 128
 #define STR_(x) #x
 #define STR(x) STR_(x)
 #define KERNEL_ARGS "mem=" STR(KERNEL_MEM_MB) "M loglevel=4 nohz=off"
@@ -5964,8 +5964,7 @@ static void run(void *arg)
 			"user_pref(\"gfx.webrender.max-partial-present-rects\", 0);\n"
 			"user_pref(\"gfx.webrender.allow-partial-present-buffer-age\", false);\n"
 			"user_pref(\"layers.acceleration.force-enabled\", true);\n"
-			"user_pref(\"webgl.disabled\", false);\n"
-			"user_pref(\"webgl.force-enabled\", true);\n"
+			"user_pref(\"webgl.disabled\", true);\n"
 			"user_pref(\"layout.frame_rate\", 60);\n";
 		static const char sw_prefs[] =
 			"user_pref(\"gfx.webrender.software\", true);\n"
