@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.21]
+
+### Changed
+- **Disabled Session Restore & crash recovery (`gx/build-firefox.sh`)**: Disabled `browser.sessionstore.resume_from_crash`, crash-recovery tab/form serialization (`privacy_level = 2`, `max_serialize_back/forward = 0`), and cross-session closed-tab persistence to save RAM, reduce `profile.ext4` writes, and prevent crash-restore loops.
+
 ## [v2.2.20]
 
 ### Added
