@@ -1652,7 +1652,7 @@ static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot, int low)
 {
 	const uint64_t unit = DATA_UNIT / GX_PAGE;
 
-	if (low && host_blocks_ok() && (keep_prot & GX_PROT_WRITE) && q - p >= 240) {
+	if (low && host_blocks_ok() && (keep_prot & GX_PROT_WRITE) && q - p >= 192) {
 		uint64_t a = (uint64_t)arena + p * GX_PAGE;
 		uint64_t len = (q - p) * GX_PAGE;
 
@@ -1746,7 +1746,7 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 		} else if (low && !(state & PG_PROT) && is_data((uint64_t)arena + p * GX_PAGE, 0)) {
 			release_data(p, q, 0, low);
 		} else if ((state & GX_PROT_WRITE) && !(state & GX_PROT_EXEC) &&
-			   ((low && q - p >= 240) || (q - p) >= DATA_UNIT / GX_PAGE) &&
+			   ((low && q - p >= 192) || (q - p) >= DATA_UNIT / GX_PAGE) &&
 			   is_data((uint64_t)arena + p * GX_PAGE, 0)) {
 			release_data(p, q, state & PG_PROT, low);
 		} else if (state & GX_PROT_WRITE) {

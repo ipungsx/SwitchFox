@@ -105,7 +105,7 @@ extern int lkl_blk_sync;   /* gx/lkl/virtio_blk.c */
  * hundred megabytes. */
 static int hw_render;           /* -G: hardware WebRender (GPU/EGL) */
 #define HEAP_KEPT (512UL << 20)
-#define HEAP_KEPT_HW (768UL << 20)
+#define HEAP_KEPT_HW (640UL << 20)
 #define HEAP_KEPT_SMALL (48UL << 20)
 #define POOL_WORTH_IT (192UL << 20)
 #define POOL_MAX ((2048UL - 16) << 20)   /* see host_reserve() */
@@ -1113,6 +1113,19 @@ int host_blocks_ok(void)
 	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
 }
 
+void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
+{
+	uint64_t total = (uint64_t)pool_pages * (GX_PAGE >> 10);
+	uint64_t avail = (uint64_t)pool_free * (GX_PAGE >> 10);
+
+	/* Report low available memory to Firefox once KMemoryBlock approaches
+	 * the kernel limit so Firefox triggers memory-pressure cleanup early. */
+	if (!host_blocks_ok() && avail > (64UL << 10))
+		avail = 64UL << 10;
+	*total_kb = total;
+	*avail_kb = avail;
+}
+
 int host_decommit(void *addr, size_t len)
 {
 	int ret;
@@ -1546,6 +1559,18 @@ int host_memory_low(void)
 int host_blocks_ok(void)
 {
 	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
+}
+
+void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
+{
+	u64 total = 0, used = 0;
+
+	svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+	svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+	*total_kb = total >> 10;
+	*avail_kb = total > used ? (total - used) >> 10 : 0;
+	if (!host_blocks_ok() && *avail_kb > (64UL << 10))
+		*avail_kb = 64UL << 10;
 }
 
 int host_decommit(void *addr, size_t len)

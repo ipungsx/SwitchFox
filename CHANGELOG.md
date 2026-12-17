@@ -2,6 +2,15 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.16]
+
+### Fixed
+- **Firefox low-memory pressure (`memory-pressure`) never firing on Switch**:
+  - Intercepted `/proc/meminfo` in `gx/gsys.c` backed by `host_memory_info()` (`gx/host_nx.c`), exposing SwitchFox's real guest pool `MemTotal` / `MemAvailable` (and reporting low `MemAvailable` when `KMemoryBlock` approaches Horizon OS's limit) instead of LKL's static 192 MB kernel memory. This lets Firefox's built-in memory-pressure observer flush image/JS/media caches and unload background tabs before OOM.
+- **Extra guest RAM headroom & reclaim in Hardware WebRender**:
+  - Balanced `HEAP_KEPT_HW` in `gx/host_nx.c` from `768 MB` to `640 MB` (+128 MB more guest RAM -> `2000 MB` while keeping +128 MB more host heap than `v2.2.13`).
+  - Lowered guarded `mozjemalloc` `MADV_DONTNEED` reclaim threshold in `gx/gmem.c` from `960 KB` to `768 KB` (strictly gated by `low && host_blocks_ok()`).
+
 ## [v2.2.15]
 
 ### Fixed

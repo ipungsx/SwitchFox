@@ -798,6 +798,34 @@ static long dispatch(struct gx_frame *f, struct gx_thread *self)
 				return mfd;
 			}
 		}
+		if (p && !strcmp(p, "/proc/meminfo")) {
+			static int memserial;
+			char mpath[64] = "/dev/shm/gx-mem-";
+			char mbuf[256];
+			uint64_t total_kb = 0, avail_kb = 0;
+			int n = __atomic_add_fetch(&memserial, 1, __ATOMIC_SEQ_CST), at = strlen(mpath);
+
+			host_memory_info(&total_kb, &avail_kb);
+			for (int digit = 100000000; digit; digit /= 10)
+				mpath[at++] = '0' + n / digit % 10;
+			mpath[at] = 0;
+			long mfd = lkl_sys_open(mpath, LKL_O_RDWR | LKL_O_CREAT | LKL_O_EXCL, 0600);
+			if (mfd >= 0) {
+				lkl_sys_unlink(mpath);
+				int len = snprintf(mbuf, sizeof(mbuf),
+						   "MemTotal:       %8lu kB\n"
+						   "MemFree:        %8lu kB\n"
+						   "MemAvailable:   %8lu kB\n"
+						   "Buffers:               0 kB\n"
+						   "Cached:                0 kB\n"
+						   "SwapTotal:             0 kB\n"
+						   "SwapFree:              0 kB\n",
+						   (unsigned long)total_kb, (unsigned long)avail_kb,
+						   (unsigned long)avail_kb);
+				lkl_sys_pwrite64(mfd, mbuf, len, 0);
+				return mfd;
+			}
+		}
 		params[2] = translate_open_flags(params[2]);
 		break;
 	}

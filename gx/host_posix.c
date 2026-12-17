@@ -130,6 +130,12 @@ int host_blocks_ok(void)
 	return 1;
 }
 
+void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
+{
+	*total_kb = 2048UL * 1024;
+	*avail_kb = host_memory_low() ? 64UL * 1024 : 1024UL * 1024;
+}
+
 /* Linux has no need of them, but the Switch does and what runs here should
  * run there: the same size, unless GX_SHARED_CHUNK_MB says otherwise (0 gives
  * each file its own piece). */
