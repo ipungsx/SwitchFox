@@ -105,7 +105,7 @@ extern int lkl_blk_sync;   /* gx/lkl/virtio_blk.c */
  * hundred megabytes. */
 static int hw_render;           /* -G: hardware WebRender (GPU/EGL) */
 #define HEAP_KEPT (512UL << 20)
-#define HEAP_KEPT_HW (640UL << 20)
+#define HEAP_KEPT_HW (768UL << 20)
 #define HEAP_KEPT_SMALL (48UL << 20)
 #define POOL_WORTH_IT (192UL << 20)
 #define POOL_MAX ((2048UL - 16) << 20)   /* see host_reserve() */

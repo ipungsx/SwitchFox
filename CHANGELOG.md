@@ -2,6 +2,12 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.18]
+
+### Fixed
+- **Hardware WebRender + WebGL crash (`v2.2.17` regression)**:
+  - Restored `HEAP_KEPT_HW` in `gx/host_nx.c` from `640 MB` back to `768 MB` (proven stable across `v2.2.14`/`v2.2.15`) so Mesa 26.3.1 has enough host heap when creating WebGL (`16x16`) contexts alongside Hardware WebRender and NVDEC, while keeping all `v2.2.16`/`v2.2.17` `/proc/meminfo` pressure signaling and `>= 95%` RAM auto-cleanup intact.
+
 ## [v2.2.17]
 
 ### Added
