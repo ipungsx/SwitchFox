@@ -87,7 +87,7 @@
  * thread that is its timer: two threads making syscalls at once paid 55 us a
  * call and 35 with it, and a page animating 400 boxes went from 27 to 38
  * pictures a second. -xh in programs.txt starts the kernel without it. */
-#define KERNEL_MEM_MB 128
+#define KERNEL_MEM_MB 160
 #define STR_(x) #x
 #define STR(x) STR_(x)
 #define KERNEL_ARGS "mem=" STR(KERNEL_MEM_MB) "M loglevel=4 nohz=off"
@@ -5989,6 +5989,78 @@ static void run(void *arg)
 			lkl_sys_write(ufd, prefs, strlen(prefs));
 			lkl_sys_write(ufd, lprefs, strlen(lprefs));
 			lkl_sys_close(ufd);
+		}
+		{
+			/* Sync Launcher "My sites" (sites.ini) into Firefox ManagedBookmarks via /tmp/policies.json. */
+			static const char policy_head[] =
+				"{\n  \"policies\": {\n"
+				"    \"DisableTelemetry\": true,\n"
+				"    \"DisableFirefoxStudies\": true,\n"
+				"    \"DisablePocket\": true,\n"
+				"    \"DisableAppUpdate\": true,\n"
+				"    \"DisableFeedbackCommands\": true,\n"
+				"    \"DisableFirefoxAccounts\": true,\n"
+				"    \"DisableFormHistory\": true,\n"
+				"    \"OfferToSaveLogins\": false,\n"
+				"    \"PasswordManagerEnabled\": false,\n"
+				"    \"EnableTrackingProtection\": { \"Value\": false, \"Locked\": true },\n"
+				"    \"NetworkPrediction\": false,\n"
+				"    \"SearchSuggestEnabled\": false,\n"
+				"    \"GenerativeAI\": { \"Enabled\": false, \"Chatbot\": false, \"LinkPreviews\": false, \"TabGroups\": false, \"Locked\": true }";
+			static const char policy_tail[] = "\n  }\n}\n";
+			int pfd = lkl_sys_open("/tmp/policies.json", LKL_O_WRONLY | LKL_O_CREAT | LKL_O_TRUNC, 0644);
+
+			if (pfd >= 0) {
+				FILE *sf = fopen(GX_DIR "/sites.ini", "r");
+				char line[700], esc[1200];
+				int synced = 0;
+
+				lkl_sys_write(pfd, policy_head, sizeof(policy_head) - 1);
+				while (sf && fgets(line, sizeof(line), sf)) {
+					char *name = strtok(line, "\t\r\n");
+					char *url = strtok(NULL, "\t\r\n");
+					char full_url[560];
+					size_t out = 0;
+
+					if (!name || !url || !name[0] || !url[0])
+						continue;
+					if (strstr(url, "://"))
+						snprintf(full_url, sizeof(full_url), "%s", url);
+					else
+						snprintf(full_url, sizeof(full_url), "https://%s", url);
+					if (synced == 0) {
+						static const char bm_head[] =
+							",\n    \"ManagedBookmarks\": [\n"
+							"      { \"toplevel_name\": \"My sites\" }";
+						lkl_sys_write(pfd, bm_head, sizeof(bm_head) - 1);
+					}
+					out += snprintf(esc + out, sizeof(esc) - out, ",\n      { \"name\": \"");
+					for (const unsigned char *p = (const unsigned char *)name; *p && out + 8 < sizeof(esc); p++) {
+						if (*p == '"' || *p == '\\')
+							esc[out++] = '\\';
+						if (*p >= 0x20)
+							esc[out++] = (char)*p;
+					}
+					out += snprintf(esc + out, sizeof(esc) - out, "\", \"url\": \"");
+					for (const unsigned char *p = (const unsigned char *)full_url; *p && out + 8 < sizeof(esc); p++) {
+						if (*p == '"' || *p == '\\')
+							esc[out++] = '\\';
+						if (*p >= 0x20)
+							esc[out++] = (char)*p;
+					}
+					out += snprintf(esc + out, sizeof(esc) - out, "\" }");
+					lkl_sys_write(pfd, esc, out);
+					synced++;
+				}
+				if (sf)
+					fclose(sf);
+				if (synced > 0)
+					lkl_sys_write(pfd, "\n    ]", 6);
+				lkl_sys_write(pfd, policy_tail, sizeof(policy_tail) - 1);
+				lkl_sys_close(pfd);
+				if (synced > 0)
+					host_log("gx: synced %d bookmarks from sites.ini\n", synced);
+			}
 		}
 		wl_set_fps(hw_render ? 60 : 30);
 		host_log("gx: renderer: %s%s\n",

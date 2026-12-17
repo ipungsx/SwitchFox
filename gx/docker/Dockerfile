@@ -25,7 +25,8 @@ RUN git clone --depth 1 --branch n5.1.6 https://github.com/FFmpeg/FFmpeg.git /tm
       --disable-network --disable-autodetect --disable-zlib --enable-pthreads \
       --enable-shared --disable-static --enable-pic \
       --enable-decoder=h264,aac,aac_latm,mp3,mp3float,opus,vorbis,vp8,vp9,flac,pcm_s16le,pcm_s16be,pcm_f32le,pcm_u8 \
-      --enable-parser=h264,aac,aac_latm,mpegaudio,opus,vorbis,vp8,vp9,flac && \
+      --enable-parser=h264,aac,aac_latm,mpegaudio,opus,vorbis,vp8,vp9,flac \
+      --enable-bsf=h264_mp4toannexb,aac_adtstoasc,vp9_superframe && \
     make -j"$(nproc)" && make install && \
     aarch64-linux-gnu-strip --strip-unneeded /usr/local/ffmpeg-min/lib/*.so.* && \
     ls -lh /usr/local/ffmpeg-min/lib/ && \

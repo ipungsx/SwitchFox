@@ -2,6 +2,19 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.20]
+
+### Added
+- **Launcher-to-Firefox bookmark sync (`gx/host_nx.c`, `gx/build-firefox.sh`)**: Automatically syncs bookmarks saved in Launcher's **My sites** (`sdmc:/switch/SwitchFox/sites.ini`) into Firefox's `ManagedBookmarks` folder (**My sites**) on every boot via `/tmp/policies.json`, keeping additions, edits, and deletions in sync without duplicating entries or risking `places.sqlite` corruption.
+
+### Fixed
+- **96-thread limit crash / media hang (`gx/build-firefox.sh`)**: Disabled WebRender's low-priority thread pool (`gfx.webrender.enable-low-priority-pool = false`), eliminating `WRWorkerLP` plus every per-window/popup `WRSceneBuilderLP` thread (saving 5+ Horizon OS threads during popup + media playback so Firefox does not hit Switch's 96-thread limit).
+- **LKL memory starvation hang (`gx/host_nx.c`, `gx/gsys.c`, `gx/gmem.c`)**: Raised `KERNEL_MEM_MB` from `128 MB` to `160 MB` (still keeping `1904 MB` guest RAM, +32 MB over `v2.2.18`) and proactively drop LKL's redundant page cache (`drop_caches = 1`) after large `>= 8 MB` file mappings (`libxul.so`, `omni.ja`).
+- **Minimal FFmpeg bitstream filters (`gx/docker/Dockerfile`)**: Enabled `h264_mp4toannexb`, `aac_adtstoasc`, and `vp9_superframe` bitstream filters in minimal FFmpeg 5.1.6.
+
+### Changed
+- **Removed Firefox AI Controls & dead binaries (`gx/build-firefox.sh`, `gx/host_nx.c`)**: Disabled and locked `GenerativeAI` (Chatbot, Link Previews, Smart Tab Groups) via enterprise policy and prefs, and stripped `libmozinference.so` plus unused subprocess-only binaries (`crashreporter`, `crashhelper`, `pingsender`, `gmp-clearkey`, `glxtest`, `vaapitest`, `vulkantest`, `v4l2test`), saving ~7.1 MB in `switchfox.ext4`.
+
 ## [v2.2.19]
 
 ### Changed

@@ -919,7 +919,7 @@ void gx_report_kernel_memory(void)
 	 * copy serves nothing, but it leaves the kernel's memory in crumbs, and
 	 * what needs a piece of some size (shared memory, a socket's buffer)
 	 * is then refused. It is told to let go when little is left. */
-	if (free_kb < (64 << 10) && cached_kb > (32 << 10)) {
+	if (free_kb < (80 << 10) && cached_kb > (48 << 10)) {
 		static int said;
 		int drop = lkl_sys_open("/proc/sys/vm/drop_caches", LKL_O_WRONLY, 0);
 

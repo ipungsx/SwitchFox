@@ -30,6 +30,16 @@ if [ ! -e "$IMAGE" ] || [ "$0" -nt "$IMAGE" ] || [ "$FIREFOX_BIN" -nt "$IMAGE" ]
 	mkdir -p "$ROOT/usr/lib/aarch64-linux-gnu"
 
 	cp -a "$FIREFOX_DIR" "$ROOT/usr/lib/" || exit 1
+	# Remove local AI/ML inference lib and subprocess-only binaries (fork() is ENOSYS on Switch).
+	rm -rf "$ROOT/usr/lib/firefox-esr/libmozinference.so" \
+		"$ROOT/usr/lib/firefox-esr/crashreporter" \
+		"$ROOT/usr/lib/firefox-esr/crashhelper" \
+		"$ROOT/usr/lib/firefox-esr/pingsender" \
+		"$ROOT/usr/lib/firefox-esr/gmp-clearkey" \
+		"$ROOT/usr/lib/firefox-esr/glxtest" \
+		"$ROOT/usr/lib/firefox-esr/vaapitest" \
+		"$ROOT/usr/lib/firefox-esr/vulkantest" \
+		"$ROOT/usr/lib/firefox-esr/v4l2test"
 	# Patch release libxul.so for single-process Switch mode (no fork(), 96-thread Horizon limit):
 	#  1. Enable MOZ_FORCE_DISABLE_E10S=1
 	#  2. Skip remote-PContent-only ContentParent::AddPendingLoadState in nsDocShellLoadState::Serialize
@@ -584,7 +594,10 @@ pref("browser.search.update", false);
 pref("browser.translations.enable", false);
 pref("browser.ml.enable", false);
 pref("browser.ml.chat.enabled", false);
+pref("browser.ml.chat.menu", false);
+pref("browser.ml.chat.shortcuts", false);
 pref("browser.ml.linkPreview.enabled", false);
+pref("browser.tabs.groups.smart.enabled", false);
 pref("extensions.ml.enabled", false);
 pref("network.http.rcwn.enabled", false);
 pref("dom.serviceWorkers.enabled", false);
@@ -596,6 +609,9 @@ pref("layout.spellcheckDefault", 0);
 pref("pdfjs.disabled", true);
 pref("devtools.enabled", false);
 pref("gfx.font_rendering.opentype_svg.enabled", false);
+pref("gfx.webrender.enable-low-priority-pool", false);
+pref("browser.safebrowsing.provider.google5.enabled", false);
+pref("browser.safebrowsing.realTime.enabled", false);
 pref("ui.systemUsesDarkTheme", 1);
 EOF
 	cp "$ROOT/usr/lib/firefox-esr/defaults/pref/firefox2switch.js" "$ROOT/etc/firefox-esr/firefox-esr.js"
@@ -615,11 +631,20 @@ EOF
     "PasswordManagerEnabled": false,
     "EnableTrackingProtection": { "Value": false, "Locked": true },
     "NetworkPrediction": false,
-    "SearchSuggestEnabled": false
+    "SearchSuggestEnabled": false,
+    "GenerativeAI": {
+      "Enabled": false,
+      "Chatbot": false,
+      "LinkPreviews": false,
+      "TabGroups": false,
+      "Locked": true
+    }
   }
 }
 EOF
-	cp "$ROOT/usr/share/firefox-esr/distribution/policies.json" "$ROOT/etc/firefox/policies/policies.json"
+	# Point system policy path at /tmp/policies.json so host_nx.c can inject Launcher bookmarks at boot;
+	# when absent (PC test bench), Firefox falls back to distribution/policies.json above.
+	ln -sf /tmp/policies.json "$ROOT/etc/firefox/policies/policies.json"
 
 	# Collect every shared library needed by firefox-esr and its internal .so modules
 	echo "== collecting arm64 shared libraries"

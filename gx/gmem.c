@@ -1580,6 +1580,15 @@ long gmem_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_
 	host_lock_acquire(lock);
 	ret = do_mmap(addr, len, prot, flags, fd, off);
 	host_lock_release(lock);
+	/* Large files (libxul.so, omni.ja) are copied into guest RAM; drop LKL's duplicate page cache. */
+	if (ret >= 0 && !(flags & GX_MAP_ANONYMOUS) && fd >= 0 && len >= (8UL << 20)) {
+		int drop = lkl_sys_open("/proc/sys/vm/drop_caches", LKL_O_WRONLY, 0);
+
+		if (drop >= 0) {
+			lkl_sys_write(drop, "1\n", 2);
+			lkl_sys_close(drop);
+		}
+	}
 	return ret;
 }
 
