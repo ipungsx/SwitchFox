@@ -223,6 +223,35 @@ static void measure(struct window *w)
 		w->height = SCREEN_H;
 }
 
+/* Recreate only the NWindow EGLSurface (never Firefox's Pbuffer canvas) after
+ * Switch 1 NWindow invalidation (0x300d/0x300b), rate-limited to avoid hammering Mesa. */
+static int recreate_screen(void *dpy)
+{
+	static uint64_t last_try_ns;
+	uint64_t now = host_now_ns();
+	void *old = screen, *fresh;
+
+	if (!screen_config || !canvas || canvas == screen)
+		return -1;
+	if (last_try_ns && now - last_try_ns < 500000000ULL)
+		return -1;
+	last_try_ns = now;
+	MakeCurrent(dpy, NULL, NULL, NULL);
+	if (repaint_ctx) {
+		DestroyContext(dpy, repaint_ctx);
+		repaint_ctx = NULL;
+		repaint_set_up = 0;
+	}
+	if (old)
+		DestroySurface(dpy, old);
+	screen = NULL;
+	fresh = host->screen(dpy, screen_config);
+	if (!fresh)
+		return -1;
+	screen = fresh;
+	return MakeCurrent(dpy, screen, screen, context) ? 0 : -1;
+}
+
 /* Our context, current on the screen: made the first time, with the little
  * it takes to draw a picture in a rectangle. */
 static int prepare(void *dpy, void *config)
@@ -238,20 +267,28 @@ static int prepare(void *dpy, void *config)
 	static const float corners[] = { 0, 0, 1, 0, 0, 1, 1, 1 };
 	unsigned shader;
 
-	if (failed || !screen)
+	if (failed)
 		return -1;
+	if (!screen) {
+		if (!ready || recreate_screen(dpy) != 0)
+			return -1;
+		prepare_fails = 0;
+		return 0;
+	}
 	if (!context && config)
 		context = CreateContext(dpy, config, NULL, version);
 	if (!context || !MakeCurrent(dpy, screen, screen, context)) {
 		int err = GetError();
 
-		if (context && ready) {
-			MakeCurrent(dpy, NULL, NULL, NULL);
-			if (MakeCurrent(dpy, screen, screen, context)) {
+		if (context && ready && (err == 0x300b || err == 0x300d)) {
+			if (recreate_screen(dpy) == 0) {
 				prepare_fails = 0;
 				return 0;
 			}
-			err = GetError();
+			if (prepare_fails < 3)
+				host_log("gx: gl: cannot draw on the screen (%#x), waiting to recreate\n", err);
+			prepare_fails++;
+			return -1;
 		}
 		if (prepare_fails < 3)
 			host_log("gx: gl: cannot draw on the screen (%#x)\n", err);
@@ -661,13 +698,14 @@ static void present(void *dpy, struct window *presented, unsigned gone)
 				if (screen_config && turn_screen(dpy, &was_draw, &was_read))
 					host_log("gx: gl: the lost screen could not be made again\n");
 #else
-				/* On Switch 1 (Mesa Gallium NVC0 + NWindow), transient 0x300d
-				 * happens during applet/focus transitions; tearing down screen
-				 * and Firefox's Pbuffer canvas via turn_screen() triggers 0x300b
-				 * and Mesa host heap corruption. Skip the frame and let NWindow
-				 * resume on the next swap. */
+				/* On Switch 1, invalidate only the NWindow screen surface (never
+				 * Firefox's Pbuffer canvas) so prepare() does not hammer MakeCurrent
+				 * with 0x300b on a dead surface. */
+				int err = GetError();
+
 				if (!swap_fails++)
-					host_log("gx: gl: swap skipped (%#x), waiting for screen\n", GetError());
+					host_log("gx: gl: swap failed (%#x), recreating screen\n", err);
+				recreate_screen(dpy);
 #endif
 			} else if (swap_fails) {
 				host_log("gx: gl: screen resumed after %u skipped swap(s)\n", swap_fails);

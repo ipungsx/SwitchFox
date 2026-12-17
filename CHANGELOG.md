@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.22]
+
+### Fixed
+- **Hardware WebRender `0x300d` / `0x300b` Mesa host crash (`gx/glwin.c`)**: Added rate-limited `recreate_screen()` that destroys and recreates only the invalidated `NWindow` `EGLSurface` without touching Firefox's Pbuffer `canvas`, stopping 60 Hz `eglMakeCurrent` retry loops on a dead surface that crashed Mesa's `Renderer` thread (`exception 0x101`).
+
 ## [v2.2.21]
 
 ### Changed
