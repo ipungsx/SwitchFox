@@ -125,6 +125,11 @@ int host_memory_low(void)
 	return low && *low == '1';
 }
 
+int host_memory_critical(void)
+{
+	return host_memory_low();
+}
+
 int host_blocks_ok(void)
 {
 	return 1;

@@ -2,6 +2,14 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.17]
+
+### Added
+- **Automatic RAM cleanup at >= 95% usage (`gx/host_nx.c`, `gx/gmem.c`, `gx/build-firefox.sh`)**:
+  - Added `host_memory_critical()` (`>= 95%` guest RAM used) triggering proactive `sweep()` + LKL `/proc/sys/vm/drop_caches` (`3`) with a 5-second cooldown in `gmem_mmap()`, plus guarded `>= 512 KB` `mozjemalloc` reclaim under critical pressure.
+  - Escalated `/proc/meminfo` pressure signaling (`MemAvailable = 64 MB` at `>= 90%` RAM, `16 MB` at `>= 95%` RAM or tight `KMemoryBlock` headroom).
+  - Configured Firefox to react immediately under low memory (`browser.tabs.min_inactive_duration_before_unload = 30000` ms, `browser.low_commit_space_threshold_mb = 128`, `browser.low_commit_space_threshold_percent = 10`, `image.mem.surfacecache.discard_factor = 2`, `memory.free_dirty_pages = true`, `gc_max_empty_chunk_count = 1`).
+
 ## [v2.2.16]
 
 ### Fixed

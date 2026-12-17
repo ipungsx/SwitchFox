@@ -1108,6 +1108,12 @@ int host_memory_low(void)
 	return pool_free < pool_pages / 4;
 }
 
+/* Critical: >= 95% of the guest pool is in use (<= 5% free). */
+int host_memory_critical(void)
+{
+	return pool_free <= pool_pages / 20;
+}
+
 int host_blocks_ok(void)
 {
 	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
@@ -1118,9 +1124,12 @@ void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
 	uint64_t total = (uint64_t)pool_pages * (GX_PAGE >> 10);
 	uint64_t avail = (uint64_t)pool_free * (GX_PAGE >> 10);
 
-	/* Report low available memory to Firefox once KMemoryBlock approaches
-	 * the kernel limit so Firefox triggers memory-pressure cleanup early. */
-	if (!host_blocks_ok() && avail > (64UL << 10))
+	/* Escalate low-memory signaling to Firefox via /proc/meminfo:
+	 * >= 95% used or low KMemoryBlock headroom -> 16 MB (urgent cleanup),
+	 * >= 90% used -> 64 MB (early cache/tab pressure). */
+	if ((host_memory_critical() || !host_blocks_ok()) && avail > (16UL << 10))
+		avail = 16UL << 10;
+	else if (pool_free <= pool_pages / 10 && avail > (64UL << 10))
 		avail = 64UL << 10;
 	*total_kb = total;
 	*avail_kb = avail;
@@ -1554,6 +1563,15 @@ int host_memory_low(void)
 	svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
 	svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 	return total - used < PHYSICAL_LOW || pool_free < pool_pages / 8;
+}
+
+int host_memory_critical(void)
+{
+	u64 total = 0, used = 0;
+
+	svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+	svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+	return (total > 0 && (total - used) <= total / 20) || pool_free <= pool_pages / 20;
 }
 
 int host_blocks_ok(void)

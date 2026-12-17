@@ -171,6 +171,7 @@ int host_decommit(void *addr, size_t len);
 /* Whether the memory left to commit is getting short: what the guest lets go
  * is then given back to the host rather than kept for it. */
 int host_memory_low(void);
+int host_memory_critical(void);
 int host_blocks_ok(void);
 void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb);
 void host_flush_icache(void *addr, size_t len);

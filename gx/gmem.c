@@ -1546,10 +1546,37 @@ static long do_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, ui
 	return (long)addr;
 }
 
+static void check_critical_memory(void)
+{
+	static uint64_t last_clean_ns;
+	uint64_t now;
+
+	if (!host_memory_critical())
+		return;
+	now = host_now_ns();
+	if (last_clean_ns && now - last_clean_ns < 5000000000ULL)
+		return;
+	last_clean_ns = now;
+	host_lock_acquire(lock);
+	uint64_t freed = sweep();
+	host_lock_release(lock);
+	{
+		int drop = lkl_sys_open("/proc/sys/vm/drop_caches", LKL_O_WRONLY, 0);
+
+		if (drop >= 0) {
+			lkl_sys_write(drop, "3\n", 2);
+			lkl_sys_close(drop);
+		}
+	}
+	host_log("gx: memory >= 95%% full: auto-cleanup reclaimed %lu MB\n",
+		 (unsigned long)(freed >> 8));
+}
+
 long gmem_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off)
 {
 	long ret;
 
+	check_critical_memory();
 	host_lock_acquire(lock);
 	ret = do_mmap(addr, len, prot, flags, fd, off);
 	host_lock_release(lock);
@@ -1651,8 +1678,9 @@ long gmem_mprotect(uint64_t addr, uint64_t len, int prot)
 static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot, int low)
 {
 	const uint64_t unit = DATA_UNIT / GX_PAGE;
+	uint64_t min_pages = host_memory_critical() ? 128 : 192;
 
-	if (low && host_blocks_ok() && (keep_prot & GX_PROT_WRITE) && q - p >= 192) {
+	if (low && host_blocks_ok() && (keep_prot & GX_PROT_WRITE) && q - p >= min_pages) {
 		uint64_t a = (uint64_t)arena + p * GX_PAGE;
 		uint64_t len = (q - p) * GX_PAGE;
 
@@ -1729,6 +1757,7 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 	 * count on it. */
 	host_lock_acquire(lock);
 	low = host_memory_low();
+	uint64_t min_pages = host_memory_critical() ? 128 : 192;
 	for (uint64_t p = page_of(addr), end = p + size / GX_PAGE; p < end;) {
 		uint8_t state = page_state[p];
 		uint64_t q = p;
@@ -1746,7 +1775,7 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 		} else if (low && !(state & PG_PROT) && is_data((uint64_t)arena + p * GX_PAGE, 0)) {
 			release_data(p, q, 0, low);
 		} else if ((state & GX_PROT_WRITE) && !(state & GX_PROT_EXEC) &&
-			   ((low && q - p >= 192) || (q - p) >= DATA_UNIT / GX_PAGE) &&
+			   ((low && q - p >= min_pages) || (q - p) >= DATA_UNIT / GX_PAGE) &&
 			   is_data((uint64_t)arena + p * GX_PAGE, 0)) {
 			release_data(p, q, state & PG_PROT, low);
 		} else if (state & GX_PROT_WRITE) {
