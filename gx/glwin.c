@@ -290,6 +290,12 @@ static int prepare(void *dpy, void *config)
 				prepare_fails = 0;
 				return 0;
 			}
+			/* Drop the broken surface so subsequent frames wait silently for the 500 ms cooldown. */
+			if (screen && screen != canvas) {
+				MakeCurrent(dpy, NULL, NULL, NULL);
+				DestroySurface(dpy, screen);
+				screen = NULL;
+			}
 			if (prepare_fails < 3)
 				host_log("gx: gl: cannot draw on the screen (%#x), waiting to recreate\n", err);
 			prepare_fails++;
@@ -677,14 +683,20 @@ static void present(void *dpy, struct window *presented, unsigned gone)
 			compose();
 		}
 		{
-			/* A picture shown without queueing behind VSync: wl.c already paces
-			 * frames cleanly at 60 Hz, so SwapInterval(1) double-blocks. */
+			/* On Switch 1 Hardware WebRender, VSync pacing (SwapInterval 1) prevents
+			 * overflowing NWindow buffer slots (0x300d/0x300b) on heavy pages. */
 			static void *interval_of;
 
 			if (SwapInterval && interval_of != screen) {
+				int iv =
+#ifdef __SWITCH2__
+					0;
+#else
+					1;
+#endif
 				interval_of = screen;
-				host_log("gx: gl: pictures shown without a queue: %s\n",
-					 SwapInterval(dpy, 0) ? "yes" : "refused");
+				host_log("gx: gl: swap interval %d: %s\n", iv,
+					 SwapInterval(dpy, iv) ? "yes" : "refused");
 			}
 		}
 		if (host->presented)

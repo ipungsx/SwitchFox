@@ -4,5 +4,5 @@
  * the release's tag. Three numbers, major.minor.patch.
  */
 #ifndef GX_VERSION
-#define GX_VERSION "2.2.23"
+#define GX_VERSION "2.2.24"
 #endif

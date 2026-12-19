@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.24]
+
+### Fixed
+- **Hardware WebRender `0x300d` / `0x300b` Mesa crash on heavy pages (`gx/glwin.c`)**: Switched Switch 1 `eglSwapInterval` from `0` to `1` (VSync-paced 60 Hz) so heavy pages do not overflow `NWindow` buffer slots, and immediately drop any broken `screen` surface when `recreate_screen()` is in its 500 ms cooldown so `prepare()` never hammers `eglMakeCurrent` on a dead surface.
+
 ## [v2.2.23]
 
 ### Fixed
