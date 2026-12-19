@@ -173,6 +173,7 @@ int host_decommit(void *addr, size_t len);
 int host_memory_low(void);
 int host_memory_critical(void);
 int host_blocks_ok(void);
+int host_screen_paused(void);
 void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb);
 void host_flush_icache(void *addr, size_t len);
 /* Memory that can be mapped at several addresses of the arena at once, for

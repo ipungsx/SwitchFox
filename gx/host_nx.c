@@ -2427,6 +2427,13 @@ static const uint32_t *gl_cursor(int *x, int *y, int *width, int *height);
 /* The screen, between the guest's thread that draws and the one that shows
  * the pointer moving (pointer_painter()). */
 static Mutex gl_screen_lock;
+static volatile int swkbd_open, app_unfocused;
+
+int host_screen_paused(void)
+{
+	return __atomic_load_n(&swkbd_open, __ATOMIC_ACQUIRE) ||
+	       __atomic_load_n(&app_unfocused, __ATOMIC_ACQUIRE);
+}
 
 static void gl_lock(int on)
 {
@@ -4319,7 +4326,12 @@ static int ask_text(const char *guide, const char *initial, char *out, size_t ro
 	swkbdConfigMakePresetDefault(&keyboard);
 	swkbdConfigSetGuideText(&keyboard, guide);
 	swkbdConfigSetInitialText(&keyboard, initial);
+	__atomic_store_n(&swkbd_open, 1, __ATOMIC_RELEASE);
+	/* Drain any in-flight eglSwapBuffers before swkbd takes NWindow focus. */
+	gl_lock(1);
+	gl_lock(0);
 	rc = swkbdShow(&keyboard, out, room);
+	__atomic_store_n(&swkbd_open, 0, __ATOMIC_RELEASE);
 	swkbdClose(&keyboard);
 	return R_SUCCEEDED(rc) && out[0];
 }
@@ -6745,6 +6757,7 @@ int main(int argc, char **argv)
 		printf("gx: cannot start\n");
 
 	while (appletMainLoop()) {
+		__atomic_store_n(&app_unfocused, appletGetFocusState() != AppletFocusState_InFocus, __ATOMIC_RELEASE);
 		padUpdate(&pad);
 		if (loader_active) {
 			if (__atomic_load_n(&loader_handoff_req, __ATOMIC_SEQ_CST)) {

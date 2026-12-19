@@ -248,8 +248,13 @@ static int recreate_screen(void *dpy)
 	fresh = host->screen(dpy, screen_config);
 	if (!fresh)
 		return -1;
+	if (!MakeCurrent(dpy, fresh, fresh, context)) {
+		MakeCurrent(dpy, NULL, NULL, NULL);
+		DestroySurface(dpy, fresh);
+		return -1;
+	}
 	screen = fresh;
-	return MakeCurrent(dpy, screen, screen, context) ? 0 : -1;
+	return 0;
 }
 
 /* Our context, current on the screen: made the first time, with the little
@@ -620,6 +625,10 @@ static void present(void *dpy, struct window *presented, unsigned gone)
 	void *was_draw = GetCurrentSurface(EGL_DRAW), *was_read = GetCurrentSurface(EGL_READ);
 
 	lock(1);
+	if (host_screen_paused()) {
+		lock(0);
+		return;
+	}
 	last_dpy = dpy;
 	if (!prepare(dpy, NULL)) {
 		int direct = 0;
@@ -732,6 +741,10 @@ int glwin_repaint(void)
 	if (broken || !ready || failed || !last_dpy || !screen_config)
 		return 0;
 	lock(1);
+	if (host_screen_paused()) {
+		lock(0);
+		return 0;
+	}
 	if (canvas && canvas != screen && screen && context) {
 		if (!repaint_ctx && !(repaint_ctx = CreateContext(last_dpy, screen_config, context, version))) {
 			host_log("gx: gl: no context to show the pointer apart (%#x)\n", GetError());

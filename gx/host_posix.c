@@ -135,6 +135,11 @@ int host_blocks_ok(void)
 	return 1;
 }
 
+int host_screen_paused(void)
+{
+	return 0;
+}
+
 void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
 {
 	*total_kb = 2048UL * 1024;

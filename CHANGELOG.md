@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.23]
+
+### Fixed
+- **Hardware WebRender Mesa crash during `swkbd` / focus transitions (`gx/host_nx.c`, `gx/glwin.c`)**: Added `host_screen_paused()` so `present()` and `glwin_repaint()` pause `NWindow` EGL calls while `swkbdShow()` is open (draining any in-flight `eglSwapBuffers` first) or while the app is out of focus (`appletGetFocusState() != AppletFocusState_InFocus`), and fixed `recreate_screen()` to keep `screen = NULL` if `eglMakeCurrent` fails so Mesa is never hammered on a bad surface.
+
 ## [v2.2.22]
 
 ### Fixed
