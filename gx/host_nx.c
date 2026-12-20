@@ -2383,7 +2383,12 @@ static void *gl_screen(void *dpy, void *config)
 	 * screen (Zink, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR): then the picture
 	 * froze and the program died. A moment, and again. */
 	for (int tries = 0; window_surface == EGL_NO_SURFACE && tries < 20; tries++) {
-		host_log("gx: gl: the screen is refused (%#x), again in 50 ms\n", eglGetError());
+		EGLint err = eglGetError();
+
+		host_log("gx: gl: the screen is refused (%#x)%s\n", err,
+			 err == EGL_BAD_ALLOC ? ", stopping" : ", again in 50 ms");
+		if (err == EGL_BAD_ALLOC)
+			break;
 		svcSleepThread(50000000ULL);
 		nwindowReleaseBuffers(win);
 		nwindowSetTransform(win, 0);
@@ -4242,7 +4247,7 @@ void host_present(const uint8_t *pixels, int width, int height, int stride)
 	static int room;
 	static int wl_has_egl;
 
-	if (glwin_active() || __atomic_load_n(&swkbd_open, __ATOMIC_SEQ_CST))
+	if (glwin_active() || host_screen_paused())
 		return;
 	if (!pixels) {
 		if (wl_has_egl && sw_has_frame && __atomic_exchange_n(&sw_repaint_needed, 0, __ATOMIC_SEQ_CST))

@@ -224,18 +224,30 @@ static void measure(struct window *w)
 }
 
 /* Recreate only the NWindow EGLSurface (never Firefox's Pbuffer canvas) after
- * Switch 1 NWindow invalidation (0x300d/0x300b), rate-limited to avoid hammering Mesa. */
+ * Switch 1 NWindow invalidation (0x300d/0x300b). Capped to 1 attempt so a dead
+ * Mesa channel fails cleanly to Firefox's SW-WR fallback instead of hitting 0x3003. */
 static int recreate_screen(void *dpy)
 {
 	static uint64_t last_try_ns;
+	static unsigned recreates;
 	uint64_t now = host_now_ns();
 	void *old = screen, *fresh;
 
 	if (!screen_config || !canvas || canvas == screen)
 		return -1;
+	if (recreates >= 1) {
+		if (old) {
+			MakeCurrent(dpy, NULL, NULL, NULL);
+			DestroySurface(dpy, old);
+			screen = NULL;
+		}
+		failed = 1;
+		return -1;
+	}
 	if (last_try_ns && now - last_try_ns < 500000000ULL)
 		return -1;
 	last_try_ns = now;
+	recreates++;
 	MakeCurrent(dpy, NULL, NULL, NULL);
 	if (repaint_ctx) {
 		DestroyContext(dpy, repaint_ctx);
@@ -246,11 +258,14 @@ static int recreate_screen(void *dpy)
 		DestroySurface(dpy, old);
 	screen = NULL;
 	fresh = host->screen(dpy, screen_config);
-	if (!fresh)
+	if (!fresh) {
+		failed = 1;
 		return -1;
+	}
 	if (!MakeCurrent(dpy, fresh, fresh, context)) {
 		MakeCurrent(dpy, NULL, NULL, NULL);
 		DestroySurface(dpy, fresh);
+		failed = 1;
 		return -1;
 	}
 	screen = fresh;
@@ -290,15 +305,13 @@ static int prepare(void *dpy, void *config)
 				prepare_fails = 0;
 				return 0;
 			}
-			/* Drop the broken surface so subsequent frames wait silently for the 500 ms cooldown. */
 			if (screen && screen != canvas) {
 				MakeCurrent(dpy, NULL, NULL, NULL);
 				DestroySurface(dpy, screen);
 				screen = NULL;
 			}
-			if (prepare_fails < 3)
-				host_log("gx: gl: cannot draw on the screen (%#x), waiting to recreate\n", err);
-			prepare_fails++;
+			host_log("gx: gl: screen lost (%#x), handing off to software fallback\n", err);
+			failed = 1;
 			return -1;
 		}
 		if (prepare_fails < 3)
@@ -849,8 +862,10 @@ int glwin_swap(void *dpy, void *surface)
 	/* A popup that is drawn this way has no picture of the other kind to
 	 * give wl.c its size, which it needs to tell what a finger is on. */
 	wl_surface_size(w->id, (int)(w->width / wl_scale + 0.5f), (int)(w->height / wl_scale + 0.5f));
+	if (failed)
+		return 0;
 	present(dpy, w, 0);
-	return 1;
+	return failed ? 0 : 1;
 }
 
 int glwin_destroy(void *dpy, void *surface)

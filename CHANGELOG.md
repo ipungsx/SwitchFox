@@ -2,6 +2,12 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.25]
+
+### Fixed
+- **Hardware WebRender clean fallback to Software WebRender (`gx/glwin.c`, `gx/host_nx.c`)**: Capped Switch 1 `recreate_screen()` to 1 attempt, aborted `gl_screen()` immediately on `EGL_BAD_ALLOC` (`0x3003`), and returned `EGL_FALSE` from `glwin_swap()` when `screen` fails so Firefox falls back to Software WebRender (`SW-WR`) cleanly instead of looping into a Mesa host crash (`exception 0x101`).
+- **Software WebRender focus pause (`gx/host_nx.c`)**: Updated `host_present()` to use `host_screen_paused()` so Software WebRender skips `eglSwapBuffers` during both `swkbd` and unfocused/HOME/sleep transitions.
+
 ## [v2.2.24]
 
 ### Fixed
