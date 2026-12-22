@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.28]
+
+### Fixed
+- **Smooth 60 FPS pointer restored (`gx/host_nx.c`)**: Restored `POINTER_TICK_NS` (`8 ms`) and `POINTER_LATE_NS` (`16 ms`) so cursor movement in Hardware WebRender is smooth again (reverts `v2.2.26`'s 33 ms / 100 ms throttling while keeping the `15 s` JS slow-script watchdog and `v2.2.27`'s `0xd401` VA-collision fix).
+
 ## [v2.2.27]
 
 ### Fixed
