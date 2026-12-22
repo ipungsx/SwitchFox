@@ -2,6 +2,12 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.26]
+
+### Fixed
+- **100% CPU webpage JS hang (`gx/build-firefox.sh`)**: Changed `dom.max_script_run_time` from `0` (infinite) to `15` seconds so runaway webpage JavaScript is interrupted by Firefox's slow-script watchdog instead of permanently freezing the single-process UI.
+- **Reduced dual-thread `NWindow` contention (`gx/host_nx.c`)**: Raised `POINTER_TICK_NS` (`8 ms` -> `33 ms`) and `POINTER_LATE_NS` (`16 ms` -> `100 ms`) so `pointer_painter` only paints over `NWindow` when Firefox is idle instead of competing with `Renderer` for `gl_screen_lock` and VSync swaps during active rendering.
+
 ## [v2.2.25]
 
 ### Fixed

@@ -408,7 +408,7 @@ pref("app.update.enabled", false);
 pref("extensions.pocket.enabled", false);
 pref("widget.dmabuf.force-enabled", false);
 pref("gfx.webrender.software", true);
-pref("dom.max_script_run_time", 0);
+pref("dom.max_script_run_time", 15);
 pref("dom.max_chrome_script_run_time", 0);
 // Switch performance & stability: enable Baseline + IonMonkey + Wasm JIT on-thread
 // (concurrent_recompilation=false keeps 0 extra compiler threads under Horizon's 96-thread limit)

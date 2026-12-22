@@ -5075,8 +5075,8 @@ static void browser_sticks(PadState *pad, u64 now)
  * only, it went at the pace of the page, which was a slow one while a page
  * loaded or ran a lot of script. The overlay the same way.
  */
-#define POINTER_TICK_NS 8000000ULL
-#define POINTER_LATE_NS 16000000ULL
+#define POINTER_TICK_NS 33000000ULL
+#define POINTER_LATE_NS 100000000ULL
 
 static volatile int painter_works;   /* glwin_repaint() has shown the screen */
 
