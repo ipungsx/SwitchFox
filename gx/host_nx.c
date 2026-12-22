@@ -1071,7 +1071,7 @@ int host_commit(void *addr, size_t len, int prot)
 				continue;
 			}
 			pool_give(src, run);
-			ret = -1;
+			ret = (di.type != MemType_Unmapped || di.size < run * GX_PAGE) ? -2 : -1;
 			break;
 		}
 		for (size_t i = 0; i < run; i++) {

@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.27]
+
+### Fixed
+- **False OOM crash (`0xd401`) on host VA collision (`gx/host_nx.c`, `gx/gmem.c`)**: When Horizon OS maps a host region inside the guest address space after startup, `host_commit()` now returns `-2` for destination VA collisions and `do_mmap()` marks the colliding range `PG_HOLE` and retries at a fresh free address instead of returning `-ENOMEM` while >1 GB of RAM is still free.
+
 ## [v2.2.26]
 
 ### Fixed

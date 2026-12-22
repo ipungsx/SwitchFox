@@ -391,8 +391,10 @@ static int commit_host(void *addr, uint64_t len, int prot)
 {
 	static uint64_t fruitless_at;
 
-	if (!host_commit(addr, len, prot))
-		return 0;
+	int rc = host_commit(addr, len, prot);
+
+	if (rc == 0 || rc == -2)
+		return rc;
 	/* Not again right after a sweep that found nothing: every allocation
 	 * then fails, and each would go through the whole arena. */
 	if (fruitless_at && host_now_ns() - fruitless_at < 1000000000ULL)
@@ -1455,7 +1457,17 @@ static long do_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, ui
 				memset(&page_state[page_of(addr)], PG_USED | DATA_PROT, size / GX_PAGE);
 				return (long)addr;
 			}
-			if (commit_host((void *)addr, size, DATA_PROT))
+			int crc = commit_host((void *)addr, size, DATA_PROT);
+
+			for (int tries = 0; crc == -2 && !(flags & (GX_MAP_FIXED | GX_MAP_FIXED_NOREPLACE)) && tries < 8;
+			     tries++) {
+				memset(&page_state[page_of(addr)], PG_USED | PG_HOLE, size / GX_PAGE);
+				addr = find_free_anonymous(size, prot);
+				if (!addr)
+					return -GX_ENOMEM;
+				crc = commit_host((void *)addr, size, DATA_PROT);
+			}
+			if (crc)
 				return -GX_ENOMEM;
 			count_committed(size / GX_PAGE, page_of(addr) + size / GX_PAGE);
 			commit_mmap += size / GX_PAGE;
