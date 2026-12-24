@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.29]
+
+### Fixed
+- **Long-session `KMemoryBlock` exhaustion (`gx/host_nx.c`)**: Tightened `host_blocks_ok()` from `< 7700` to `< 6000` blocks with a 10-second rate-limited `recount_kernel_blocks()`, stopping sub-1 MB block splitting earlier and signaling Firefox's `/proc/meminfo` memory-pressure cleanup well before Horizon OS's `9200` block cap (preventing `wr_renderer_render: OutOfMemory` freezes in long Software WebRender sessions). Includes `v2.2.27`'s `0xd401` VA-collision retry and `v2.2.28`'s smooth 60 FPS pointer restoration.
+
 ## [v2.2.28]
 
 ### Fixed

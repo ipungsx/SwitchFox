@@ -1116,7 +1116,16 @@ int host_memory_critical(void)
 
 int host_blocks_ok(void)
 {
-	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
+	if (kernel_blocks >= KERNEL_BLOCKS_MAX - 3200) {
+		static uint64_t last_recount_ns;
+		uint64_t now = host_now_ns();
+
+		if (!last_recount_ns || now - last_recount_ns >= 10000000000ULL) {
+			last_recount_ns = now;
+			recount_kernel_blocks();
+		}
+	}
+	return kernel_blocks < KERNEL_BLOCKS_MAX - 3200;
 }
 
 void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
@@ -1576,7 +1585,16 @@ int host_memory_critical(void)
 
 int host_blocks_ok(void)
 {
-	return kernel_blocks < KERNEL_BLOCKS_MAX - 1500;
+	if (kernel_blocks >= KERNEL_BLOCKS_MAX - 3200) {
+		static uint64_t last_recount_ns;
+		uint64_t now = host_now_ns();
+
+		if (!last_recount_ns || now - last_recount_ns >= 10000000000ULL) {
+			last_recount_ns = now;
+			recount_kernel_blocks();
+		}
+	}
+	return kernel_blocks < KERNEL_BLOCKS_MAX - 3200;
 }
 
 void host_memory_info(uint64_t *total_kb, uint64_t *avail_kb)
