@@ -3710,7 +3710,23 @@ static int image_request(struct lkl_disk disk, struct lkl_blk_req *req)
 			disk_read_ns += host_now_ns() - t0;
 			disk_read_bytes += done;
 		} else {
-			done = fwrite(req->buf[i].iov_base, 1, len, image->file);
+			/* Stage writes through a private bounce buffer: Horizon OS marks fsFileWrite
+			 * IPC source buffers Perm_R while writing to SD, which faults concurrent LKL
+			 * page-cache writes if iov_base is passed directly (bypassing 64 KB setvbuf). */
+			static uint8_t write_bounce[64 << 10];
+			const uint8_t *src = req->buf[i].iov_base;
+
+			done = 0;
+			while (done < len) {
+				size_t chunk = len - done;
+
+				if (chunk > sizeof(write_bounce))
+					chunk = sizeof(write_bounce);
+				memcpy(write_bounce, src + done, chunk);
+				if (fwrite(write_bounce, 1, chunk, image->file) != chunk)
+					break;
+				done += chunk;
+			}
 			image->written = 1;
 		}
 		if (done != len)

@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.30]
+
+### Fixed
+- **SQLite / `profile.ext4` write permission crash (`gx/host_nx.c`)**: Staged `image_request()` writes through a private 64 KB bounce buffer before `fwrite()`. Previously, writes `>= 64 KB` bypassed stdio buffering and passed LKL RAM directly to Horizon OS `fsFileWrite` IPC, which temporarily marks the source pages `Perm_R` and caused `exception 0x101` (`esr 0x9200004f`) when SQLite (`sqldb`) wrote to the same LKL page cache concurrently.
+
 ## [v2.2.29]
 
 ### Fixed
