@@ -4192,8 +4192,11 @@ static void sw_composite_and_show(void)
 
 	if (!sw_has_frame || !screen_ready || sw_last_w <= 0 || sw_last_h <= 0)
 		return;
-	/* Base browser page covers 100% of the viewport opaquely (no glClear needed). */
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glDisable(GL_BLEND);
 	screen_draw_quad(screen_tex, 0, 0, sw_last_w, sw_last_h, sw_last_w, sw_last_h, 1);
+	glEnable(GL_BLEND);
 
 	/* + Overlay panel (uploaded only when its serial changes) */
 	ov = overlay_picture(&ox, &oy, &ow, &oh, &serial);

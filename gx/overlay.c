@@ -275,7 +275,7 @@ static void text(int x, int y, int size, uint32_t c, int align, const char *s)
 
 /* ---------- the panel ---------- */
 
-enum { R_FULL_SCREEN, R_SCREEN, R_CONTROLS, R_KEYBOARD, R_CLIPBOARD, R_QUIT, ROWS };
+enum { R_FULL_SCREEN, R_CONTROLS, R_KEYBOARD, R_CLIPBOARD, R_QUIT, ROWS };
 
 #define PANEL_W (W < 900 ? W - 40 : 1000)
 #define TITLE_H 80
@@ -356,8 +356,6 @@ static void draw(void)
 
 	row(R_FULL_SCREEN, "Full screen", full_screen ? "The page fills the screen" : "With the address bar");
 	switch_widget(x + PANEL_W - 44 - 64, row_y(R_FULL_SCREEN) + 11, full_screen);
-	row(R_SCREEN, "Screen", wl_portrait() ? "Hold the console turned, its left side up" : "As the console is held");
-	text(x + PANEL_W - 44, row_y(R_SCREEN) + 38, 22, ACCENT, RIGHT, wl_portrait() ? "< Portrait >" : "< Landscape >");
 	static const char *const mode_text[][2] = {
 		{ "Touch, and the pad for links", "< Browser >" },
 		{ "The pad is a keyboard and a mouse", "< Keyboard & mouse >" },
@@ -475,8 +473,6 @@ static int choose(int i, int step)
 	switch (i) {
 	case R_FULL_SCREEN:
 		return OVERLAY_FULL_SCREEN;
-	case R_SCREEN:
-		return OVERLAY_ORIENTATION;
 	case R_CLIPBOARD:
 		return clip_focus ? OVERLAY_PASTE : OVERLAY_COPY;
 	case R_CONTROLS:
@@ -754,8 +750,6 @@ int overlay_pad(uint64_t down)
 	} else if ((down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) && focus == R_QUIT) {
 		quit_focus = FIRST_QUIT_BUTTON || !!(down & HidNpadButton_AnyRight);
 		draw();
-	} else if ((down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) && focus == R_SCREEN) {
-		return OVERLAY_ORIENTATION;
 	} else if ((down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight)) && focus == R_CONTROLS) {
 		return choose(R_CONTROLS, (down & HidNpadButton_AnyLeft) ? -1 : 1);
 	}

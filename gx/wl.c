@@ -2332,7 +2332,8 @@ static void rescale(void)
 
 void wl_set_portrait(int on)
 {
-	__atomic_store_n(&portrait_wanted, !!on, __ATOMIC_SEQ_CST);
+	(void)on;
+	__atomic_store_n(&portrait_wanted, 0, __ATOMIC_SEQ_CST);
 }
 
 int wl_portrait(void)

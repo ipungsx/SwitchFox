@@ -2,6 +2,14 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.31]
+
+### Fixed
+- **Software WebRender cursor trails (`gx/host_nx.c`)**: Added `glClear()` and disabled `GL_BLEND` when drawing the base browser page quad in `sw_composite_and_show()` so transparent/resized frames never leave stacked cursor trails on screen.
+
+### Changed
+- **Landscape-only orientation (`gx/wl.c`, `gx/overlay.c`)**: Locked SwitchFox to landscape (`1280x720` / `1920x1080`) and removed the Portrait toggle from the `+` overlay menu.
+
 ## [v2.2.30]
 
 ### Fixed
