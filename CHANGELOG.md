@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.33]
+
+### Fixed
+- **Dynamic `import()` crash after GC relazification (`gx/build-firefox.sh`)**: Patched `BaseScript::isModule()` in `libxul.so` to return `false` instead of hitting `MOZ_RELEASE_ASSERT(idx < storage_.size())` (`SIGSEGV` at `far 0`) when `JS::FinishDynamicModuleImport` checks a non-module calling script whose `data_` was relazified to `nullptr` during low-memory GC. Includes `v2.2.31` (landscape-only lock, Software WebRender cursor-trail fix) and `v2.2.32` (720p docked default).
+
 ## [v2.2.32]
 
 ### Changed

@@ -313,6 +313,30 @@ wr32(cs_va + 0x20, 0xd503201f)  # nop
 wr32(cs_va + 0x70, 0xd503201f)  # nop (skip stack_chk_fail since prologue canary slot reused)
 print(f"Patched libxul.so IProtocol::ChannelSend NULL guard at {hex(cs_va)}")
 
+# --- Patch 5: BaseScript::isModule() relazified script guard (MOZ_RELEASE_ASSERT(idx < storage_.size())) ---
+# GC can relazify a non-module caller script (data_ = nullptr) while an async dynamic import() is in flight.
+# Module scripts are never relazified, so returning false instead of crashing is exact.
+ismod_pat = struct.pack("<IIIIIIII",
+    0xf9402008, 0xb4000208, 0xf9402409, 0xb940010a,
+    0xf9400529, 0xb9401529, 0x6b0a013f, 0x54000142)
+ismod_hits = []
+scan = text_off
+text_end = text_off + text_sz
+while True:
+    pos = data.find(ismod_pat, scan, text_end)
+    if pos == -1:
+        break
+    va = off_to_va(pos)
+    if (rd32(va + 0x38) == 0x7100391f and rd32(va + 0x3c) == 0x1a9f17e0
+            and rd32(va + 0x40) == 0xd65f03c0 and rd32(va + 0x44) == 0xf81f0ffe):
+        ismod_hits.append(va)
+    scan = pos + 4
+assert len(ismod_hits) == 1, f"Expected 1 BaseScript::isModule, got {[hex(x) for x in ismod_hits]}"
+ismod_va = ismod_hits[0]
+wr32(ismod_va + 0x44, 0x52800000)  # mov w0, #0
+wr32(ismod_va + 0x48, 0xd65f03c0)  # ret
+print(f"Patched libxul.so BaseScript::isModule() relazified guard at {hex(ismod_va + 0x44)}")
+
 open(path, "wb").write(data)
 PY
 	# Suppress the non-dismissible "The security sandbox is disabled" banner in single-process Switch mode
