@@ -346,15 +346,13 @@ void gmem_report(void)
 static struct image *image_of(uint64_t addr);
 static uint64_t swept_pages, sweeps;
 
+static uint64_t sweep_restored_ns;
+
 /*
- * When the host has no memory left: gives back the data units that are all
- * inaccessible to the guest and all zeroes. Allocators make what they let go
- * inaccessible and discard it (gmem_madvise() clears it), but in small pieces,
- * so that the units of it are left committed; a browser had half a gigabyte
- * of them when it ran out. Such a unit can go without the guest knowing: it
- * can only touch it after making it accessible, which commits it anew, and it
- * would find zeroes there either way. Called with the lock held, which
- * mprotect takes too.
+ * When the host has no memory left (or >= 95% full): gives back whole 1 MB
+ * data units that are all zeroes. Handles both PROT_NONE units and RW units
+ * zeroed in small pieces by MADV_DONTNEED; RW units are briefly set read-only
+ * under lock before re-checking zeroes so no guest write can race decommit.
  */
 static uint64_t sweep(void)
 {
@@ -365,17 +363,40 @@ static uint64_t sweep(void)
 	for (uint64_t p = 0; p + unit <= pages; p += unit) {
 		const uint64_t *word;
 		uint64_t i, a = (uint64_t)arena + p * GX_PAGE;
+		uint8_t s0 = page_state[p];
+		int rw;
 
-		for (i = 0; i < unit && page_state[p + i] == (PG_USED | PG_COMMITTED); i++)
+		if (s0 == (PG_USED | PG_COMMITTED))
+			rw = 0;
+		else if (s0 == (PG_USED | PG_COMMITTED | DATA_PROT))
+			rw = 1;
+		else
+			continue;
+		for (i = 1; i < unit && page_state[p + i] == s0; i++)
 			;
 		if (i < unit || image_of(a) || image_of(a + DATA_UNIT - 1))
 			continue;
 		word = (const uint64_t *)a;
 		for (i = 0; i < DATA_UNIT / 8 && !word[i]; i++)
 			;
-		if (i < DATA_UNIT / 8 || host_decommit((void *)a, DATA_UNIT))
+		if (i < DATA_UNIT / 8)
 			continue;
-		memset(&page_state[p], PG_USED, unit);
+		if (rw) {
+			if (host_protect((void *)a, DATA_UNIT, GX_PROT_READ))
+				continue;
+			for (i = 0; i < DATA_UNIT / 8 && !word[i]; i++)
+				;
+			if (i < DATA_UNIT / 8 || host_decommit((void *)a, DATA_UNIT)) {
+				host_protect((void *)a, DATA_UNIT, DATA_PROT);
+				sweep_restored_ns = host_now_ns();
+				continue;
+			}
+			memset(&page_state[p], PG_USED | DATA_PROT, unit);
+		} else {
+			if (host_decommit((void *)a, DATA_UNIT))
+				continue;
+			memset(&page_state[p], PG_USED, unit);
+		}
 		count_committed(-(int64_t)unit, 0);
 		freed += unit;
 	}
@@ -548,6 +569,16 @@ int gmem_fault(uint64_t addr, int exec)
 			}
 			memset(&page_state[p], state | PG_COMMITTED, q - p);
 			count_committed(q - p, q);
+		}
+	} else if (!exec && page_state[at] == (PG_USED | PG_COMMITTED | DATA_PROT) &&
+		   sweep_restored_ns && host_now_ns() - sweep_restored_ns < 2000000000ULL) {
+		static uint64_t last_retry_addr, last_retry_ns;
+		uint64_t now = host_now_ns();
+
+		if (addr != last_retry_addr || now - last_retry_ns > 100000000ULL) {
+			last_retry_addr = addr;
+			last_retry_ns = now;
+			ret = 1;
 		}
 	}
 	host_lock_release(lock);
@@ -1699,7 +1730,7 @@ long gmem_mprotect(uint64_t addr, uint64_t len, int prot)
 static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot, int low)
 {
 	const uint64_t unit = DATA_UNIT / GX_PAGE;
-	uint64_t min_pages = host_memory_critical() ? 128 : 192;
+	uint64_t min_pages = host_memory_critical() ? 64 : 192;
 
 	if (low && host_blocks_ok() && (keep_prot & GX_PROT_WRITE) && q - p >= min_pages) {
 		uint64_t a = (uint64_t)arena + p * GX_PAGE;
@@ -1747,8 +1778,10 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 	advice_pages[advice & 31] += size / GX_PAGE;
 	if (advice == MADV_FREE) {
 		const uint64_t unit = DATA_UNIT / GX_PAGE;
+		int crit = host_memory_critical();
 
-		if (size < DATA_UNIT || !host_memory_low())
+		if ((!crit || !host_blocks_ok() || size < 64 * GX_PAGE) &&
+		    (size < DATA_UNIT || !host_memory_low()))
 			return 0;
 		host_lock_acquire(lock);
 		for (uint64_t p = page_of(addr), end = p + size / GX_PAGE; p < end;) {
@@ -1760,6 +1793,19 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 			if ((state & (PG_COMMITTED | GX_PROT_WRITE)) == (PG_COMMITTED | GX_PROT_WRITE) &&
 			    !(state & (PG_SHARED | PG_COPY | GX_PROT_EXEC)) &&
 			    is_data((uint64_t)arena + p * GX_PAGE, 0)) {
+				if (crit && host_blocks_ok() && q - p >= 64) {
+					uint64_t a = (uint64_t)arena + p * GX_PAGE;
+					uint64_t rlen = (q - p) * GX_PAGE;
+
+					if (!image_of(a) && !image_of(a + rlen - 1) &&
+					    host_decommit((void *)a, rlen) == 0) {
+						memset(&page_state[p], PG_USED | (state & PG_PROT), q - p);
+						count_committed(-(int64_t)(q - p), 0);
+						madv_released += q - p;
+						p = q;
+						continue;
+					}
+				}
 				uint64_t p0 = (p + unit - 1) & ~(unit - 1);
 				uint64_t q0 = q & ~(unit - 1);
 
@@ -1778,7 +1824,7 @@ long gmem_madvise(uint64_t addr, uint64_t len, int advice)
 	 * count on it. */
 	host_lock_acquire(lock);
 	low = host_memory_low();
-	uint64_t min_pages = host_memory_critical() ? 128 : 192;
+	uint64_t min_pages = host_memory_critical() ? 64 : 192;
 	for (uint64_t p = page_of(addr), end = p + size / GX_PAGE; p < end;) {
 		uint8_t state = page_state[p];
 		uint64_t q = p;

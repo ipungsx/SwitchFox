@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.34]
+
+### Fixed
+- **OOM with >1.5 GB of discarded RW pages kept (`gx/gmem.c`)**: Extended `sweep()` to safely reclaim whole 1 MB `DATA_UNIT`s that are `RW` and all zeroes (from small `< 64 KB` `MADV_DONTNEED` purges) by briefly setting them `Perm_R` under `lock` to block concurrent guest writes, re-verifying zeroes, and decommitting (re-committed zeroed on demand by `gmem_fault()`). Lowered critical-memory (`>= 95%`) `MADV_DONTNEED` / `MADV_FREE` decommit threshold to `256 KB` when `host_blocks_ok()` has `KMemoryBlock` headroom. Includes `v2.2.31` (landscape-only lock, cursor-trail fix), `v2.2.32` (720p docked default), and `v2.2.33` (`BaseScript::isModule()` dynamic `import()` crash fix).
+
 ## [v2.2.33]
 
 ### Fixed
