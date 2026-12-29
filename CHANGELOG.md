@@ -2,6 +2,11 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.32]
+
+### Changed
+- **Docked TV mode defaults to 720p (`gx/launcher/main.c`)**: Changed `settings.hires` default from `1` (`1080p`) to `0` (`720p` via `-l`) for faster Software WebRender and lower memory usage when docked (1080p remains optional in Settings). Includes `v2.2.31`'s landscape-only lock and Software WebRender cursor-trail fix.
+
 ## [v2.2.31]
 
 ### Fixed

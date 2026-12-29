@@ -431,7 +431,7 @@ static struct {
 	int hw_video;        /* hardware H.264 decode (NVDEC): gx's -V */
 	int lite_mode;       /* disable web fonts & extra preloads: gx's -L */
 	int perf_boost;      /* keep CPU boost active during browsing: gx's -B */
-} settings = { 0, 1, 1, { 0 }, 1, 1, 0, 1, 0, 0 };
+} settings = { 0, 1, 1, { 0 }, 1, 0, 0, 1, 0, 0 };
 
 static void load_settings(void)
 {
@@ -1887,7 +1887,7 @@ static void clear_data(void)
 static void reset_settings(void)
 {
 	memset(&settings, 0, sizeof(settings));
-	settings.async_disk = settings.priorities = settings.hires = settings.check_updates = 1;
+	settings.async_disk = settings.priorities = settings.check_updates = 1;
 	settings.hw_video = 1;
 	for (int i = 0; i < GX_INPUTS; i++)
 		settings.keys[i] = gx_inputs[i].default_key;
