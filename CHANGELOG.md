@@ -2,6 +2,13 @@
 
 All notable changes to **SwitchFox** (formerly Firefox2Switch) are documented in this file.
 
+## [v2.2.35]
+
+### Fixed
+- **Horizon OS `KMemoryBlock` (`9200`) exhaustion (`gx/host_nx.c`, `gx/gmem.c`)**:
+  - Updated `pool_take()` in `gx/host_nx.c` to keep top-of-pool slots strictly exact `1 MB` multiples (eliminating `4–16 KB` gaps left by `960–1020 KB` allocations that prevented Horizon OS block merging), step `> 1 MB` requests down to `1 MB` chunks before splitting, and select the largest free run instead of lowest `4 KB` crumbs in the fragmented fallback.
+  - Updated `sweep()` and `release_data()` in `gx/gmem.c` to coalesce consecutive all-zero `1 MB` runs into a single `host_decommit()` and skip splitting contiguous committed mappings when `!host_blocks_ok()` (`kernel_blocks >= 6000`).
+
 ## [v2.2.34]
 
 ### Fixed

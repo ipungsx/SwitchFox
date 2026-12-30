@@ -819,29 +819,29 @@ static size_t page_of(void *addr) { return ((uint8_t *)addr - arena) / GX_PAGE; 
 
 static size_t pool_take(size_t n, size_t *first)
 {
-	/* Treat >= 960 KB (240+ pages: 1020 KB stacks, 1008 KB mozjemalloc chunks)
-	 * as 1 MB-aligned top-of-pool slots so they never fragment the small region. */
-	if (n >= 240 && n <= pool_pages) {
-		size_t stride = (n + POOL_LARGE - 1) & ~(size_t)(POOL_LARGE - 1);
+	/* Whole 1 MB+ runs take exact 1 MB-aligned multiples from the top of the pool
+	 * so adjacent 1 MB mappings merge in Horizon OS with zero sub-1 MB gaps. */
+	if (n >= POOL_LARGE && n <= pool_pages) {
+		size_t want = n & ~(size_t)(POOL_LARGE - 1);
 
-		/* All of it in one run, the highest there is; in pieces as for
-		 * small ones if the pool has no such run left. */
-		if (stride <= pool_pages)
-		for (size_t p = (pool_pages - stride) & ~(size_t)(POOL_LARGE - 1);; p -= POOL_LARGE) {
-			if (p + n <= pool_pages && !pool_used[p] && !pool_used[p + n - 1] &&
-			    !memchr(&pool_used[p], 1, n)) {
-				memset(&pool_used[p], 1, n);
-				pool_free -= n;
-				*first = p;
-				return n;
+		for (size_t target = want; target >= POOL_LARGE;) {
+			for (size_t p = (pool_pages - target) & ~(size_t)(POOL_LARGE - 1);; p -= POOL_LARGE) {
+				if (p + target <= pool_pages && !pool_used[p] && !pool_used[p + target - 1] &&
+				    !memchr(&pool_used[p], 1, target)) {
+					memset(&pool_used[p], 1, target);
+					pool_free -= target;
+					*first = p;
+					return target;
+				}
+				if (p < POOL_LARGE)
+					break;
 			}
-			if (p < POOL_LARGE)
+			if (target == POOL_LARGE)
 				break;
+			target = POOL_LARGE;
 		}
 	}
-	/* A small piece: the lowest run that holds all of it. Taking whatever
-	 * came first, a page here and three there, made one mapping of every
-	 * crumb: a browser had 1300 of them after a while, two records each. */
+	/* A small piece (or < 1 MB tail): the lowest contiguous run that holds all of it. */
 	while (pool_hint < pool_pages && pool_used[pool_hint])
 		pool_hint++;
 	for (size_t p = pool_hint; p + n <= pool_pages;) {
@@ -858,18 +858,36 @@ static size_t pool_take(size_t n, size_t *first)
 		while (p < pool_pages && pool_used[p])
 			p++;
 	}
-	/* No such run: in pieces, lowest first. */
-	for (size_t p = pool_hint; p < pool_pages; p++) {
-		size_t run = 0;
+	/* No single run of size n: take the largest free run available (up to n)
+	 * to minimize Horizon OS KMemoryBlock fragmentation. */
+	size_t best_p = 0, best_run = 0;
 
-		if (pool_used[p])
-			continue;
-		while (run < n && p + run < pool_pages && !pool_used[p + run])
-			run++;
-		memset(&pool_used[p], 1, run);
-		pool_free -= run;
-		*first = p;
-		return run;
+	for (size_t p = pool_hint; p < pool_pages;) {
+		if (pool_used[p]) {
+			const uint8_t *z = memchr(&pool_used[p], 0, pool_pages - p);
+
+			if (!z)
+				break;
+			p = (size_t)(z - pool_used);
+		}
+		const uint8_t *u = memchr(&pool_used[p], 1, pool_pages - p);
+		size_t run = u ? (size_t)(u - &pool_used[p]) : (pool_pages - p);
+
+		if (run > best_run) {
+			best_p = p;
+			best_run = run;
+			if (best_run >= n) {
+				best_run = n;
+				break;
+			}
+		}
+		p += run;
+	}
+	if (best_run) {
+		memset(&pool_used[best_p], 1, best_run);
+		pool_free -= best_run;
+		*first = best_p;
+		return best_run;
 	}
 	return 0;
 }

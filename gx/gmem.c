@@ -348,11 +348,37 @@ static uint64_t swept_pages, sweeps;
 
 static uint64_t sweep_restored_ns;
 
+/* True if decommitting [p, p+n) would split a contiguous committed mapping into two KMemoryBlocks. */
+static int would_split_block(uint64_t p, uint64_t n)
+{
+	uint64_t total = arena_size / GX_PAGE;
+
+	return p > 0 && (page_state[p - 1] & PG_COMMITTED) &&
+	       p + n < total && (page_state[p + n] & PG_COMMITTED);
+}
+
+static int unit_is_zero_state(uint64_t p, uint8_t s0)
+{
+	const uint64_t unit = DATA_UNIT / GX_PAGE;
+	uint64_t i, a = (uint64_t)arena + p * GX_PAGE;
+	const uint64_t *word = (const uint64_t *)a;
+
+	for (i = 0; i < unit && page_state[p + i] == s0; i++)
+		;
+	if (i < unit || image_of(a) || image_of(a + DATA_UNIT - 1))
+		return 0;
+	for (i = 0; i < DATA_UNIT / 8 && !word[i]; i++)
+		;
+	return i == DATA_UNIT / 8;
+}
+
 /*
  * When the host has no memory left (or >= 95% full): gives back whole 1 MB
  * data units that are all zeroes. Handles both PROT_NONE units and RW units
  * zeroed in small pieces by MADV_DONTNEED; RW units are briefly set read-only
  * under lock before re-checking zeroes so no guest write can race decommit.
+ * Coalesces consecutive zeroed units and avoids splitting committed runs when
+ * KMemoryBlock headroom is low (!host_blocks_ok()).
  */
 static uint64_t sweep(void)
 {
@@ -360,9 +386,7 @@ static uint64_t sweep(void)
 	uint64_t pages = top_page < arena_size / GX_PAGE ? top_page : arena_size / GX_PAGE;
 	uint64_t freed = 0;
 
-	for (uint64_t p = 0; p + unit <= pages; p += unit) {
-		const uint64_t *word;
-		uint64_t i, a = (uint64_t)arena + p * GX_PAGE;
+	for (uint64_t p = 0; p + unit <= pages;) {
 		uint8_t s0 = page_state[p];
 		int rw;
 
@@ -370,35 +394,54 @@ static uint64_t sweep(void)
 			rw = 0;
 		else if (s0 == (PG_USED | PG_COMMITTED | DATA_PROT))
 			rw = 1;
-		else
+		else {
+			p += unit;
 			continue;
-		for (i = 1; i < unit && page_state[p + i] == s0; i++)
-			;
-		if (i < unit || image_of(a) || image_of(a + DATA_UNIT - 1))
+		}
+		if (!unit_is_zero_state(p, s0)) {
+			p += unit;
 			continue;
-		word = (const uint64_t *)a;
-		for (i = 0; i < DATA_UNIT / 8 && !word[i]; i++)
-			;
-		if (i < DATA_UNIT / 8)
+		}
+		uint64_t q = p + unit;
+
+		while (q + unit <= pages && unit_is_zero_state(q, s0))
+			q += unit;
+		uint64_t n = q - p;
+
+		if (!host_blocks_ok() && would_split_block(p, n)) {
+			p = q;
 			continue;
+		}
+		uint64_t a = (uint64_t)arena + p * GX_PAGE;
+		uint64_t len = n * GX_PAGE;
+
 		if (rw) {
-			if (host_protect((void *)a, DATA_UNIT, GX_PROT_READ))
-				continue;
-			for (i = 0; i < DATA_UNIT / 8 && !word[i]; i++)
-				;
-			if (i < DATA_UNIT / 8 || host_decommit((void *)a, DATA_UNIT)) {
-				host_protect((void *)a, DATA_UNIT, DATA_PROT);
-				sweep_restored_ns = host_now_ns();
+			const uint64_t *word = (const uint64_t *)a;
+			uint64_t i;
+
+			if (host_protect((void *)a, len, GX_PROT_READ)) {
+				p = q;
 				continue;
 			}
-			memset(&page_state[p], PG_USED | DATA_PROT, unit);
-		} else {
-			if (host_decommit((void *)a, DATA_UNIT))
+			for (i = 0; i < len / 8 && !word[i]; i++)
+				;
+			if (i < len / 8 || host_decommit((void *)a, len)) {
+				host_protect((void *)a, len, DATA_PROT);
+				sweep_restored_ns = host_now_ns();
+				p = q;
 				continue;
-			memset(&page_state[p], PG_USED, unit);
+			}
+			memset(&page_state[p], PG_USED | DATA_PROT, n);
+		} else {
+			if (host_decommit((void *)a, len)) {
+				p = q;
+				continue;
+			}
+			memset(&page_state[p], PG_USED, n);
 		}
-		count_committed(-(int64_t)unit, 0);
-		freed += unit;
+		count_committed(-(int64_t)n, 0);
+		freed += n;
+		p = q;
 	}
 	swept_pages += freed;
 	sweeps++;
@@ -1752,6 +1795,7 @@ static void release_data(uint64_t p, uint64_t q, uint8_t keep_prot, int low)
 			u = q;
 		if (!(p & (unit - 1)) && u - p == unit && !image_of(a) &&
 		    !image_of(a + DATA_UNIT - 1) &&
+		    (host_blocks_ok() || !would_split_block(p, unit)) &&
 		    host_decommit((void *)a, DATA_UNIT) == 0) {
 			memset(&page_state[p], PG_USED | (keep_prot & PG_PROT), unit);
 			count_committed(-(int64_t)unit, 0);
